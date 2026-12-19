@@ -82,8 +82,7 @@ Item {
     property var view: "home"
     property string userName: ""
     property string realName: ""
-    // Apps across all categories, for the rail and the footer. An app filed under two
-    // categories counts twice; close enough for a summary.
+    // Apps across all categories, for the rail and the footer.
     readonly property int appCount: {
         let n = 0;
         for (let i = 0; i < cats.count; i++) {
@@ -101,8 +100,9 @@ Item {
         return Math.max(4, Math.floor((rowWidth + cellSpacing) / (minCellWidth + cellSpacing)));
     }
     function cellWidth(rowWidth) {
-        const n = gridColumns(rowWidth);
-        return Math.floor((rowWidth - cellSpacing * (n - 1)) / n);
+        const w = Math.max(rowWidth, minCellWidth);
+        const n = gridColumns(w);
+        return Math.floor((w - cellSpacing * (n - 1)) / n);
     }
     // Shared radii and font sizes, from the launcher mockup.
     readonly property int railRadius: Math.round(Kirigami.Units.gridUnit * 0.55)
@@ -116,6 +116,33 @@ Item {
     }
     // The first visible search match, in tree order: highlighted, and launched by Enter.
     property var topApp: null
+    function firstMatch(model) {
+        if (!model)
+            return null;
+        const n = typeof model.count === "number" ? model.count : model.rowCount();
+        for (let i = 0; i < n; i++) {
+            const name = model.data(model.index(i, 0), Qt.DisplayRole);
+            if (matches(String(name || "")))
+                return { model: model, index: i, name: name };
+        }
+        return null;
+    }
+    function flatAppsModel() {
+        for (let i = 0; i < searchApps.count; i++) {
+            const m = searchApps.modelForRow(i);
+            if (m && m.description === "KICKER_ALL_MODEL")
+                return m;
+        }
+        return searchApps;
+    }
+    function searchTarget() {
+        if (!searching)
+            return null;
+        const hit = firstMatch(flatAppsModel());
+        if (hit)
+            return hit;
+        return null;
+    }
     function findApp(item) {
         for (const c of item.children) {
             if (c.objectName === "app" && c.visible)
@@ -197,6 +224,21 @@ Item {
     Kicker.SimpleFavoritesModel {
         id: favs
         favorites: panel.favList
+    }
+    Kicker.RootModel {
+        id: searchApps
+        autoPopulate: false
+        flat: true
+        sorted: true
+        showSeparators: false
+        showTopLevelItems: false
+        showAllApps: true
+        showAllAppsCategorized: false
+        showRecentApps: false
+        showRecentDocs: false
+        showRecentFolders: false
+        appletInterface: panel.applet
+        Component.onCompleted: refresh()
     }
     Kicker.RecentUsageModel {
         id: recent
@@ -364,9 +406,75 @@ Item {
             }
         }
 
-        RowLayout {
-            anchors.fill: parent
-            spacing: 0
+    component AppSection: ColumnLayout {
+        id: section
+        property var appModel: null
+        property bool wanted: false
+        property string heading: ""
+        property bool showHeading: false
+
+        visible: wanted && appModel !== null && visibleCount > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+        Layout.rightMargin: Kirigami.Units.largeSpacing * 1.5
+        Layout.preferredHeight: visible ? implicitHeight : 0
+
+        property int visibleCount: 0
+        property bool recountPending: false
+        function recount() {
+            if (recountPending)
+                return;
+            recountPending = true;
+            Qt.callLater(section.doRecount);
+        }
+        function doRecount() {
+            recountPending = false;
+            let n = 0;
+            for (let i = 0; i < flow.children.length; i++) {
+                if (flow.children[i].objectName === "app" && flow.children[i].hit)
+                    n++;
+            }
+            visibleCount = n;
+        }
+        Component.onCompleted: recount()
+        onWantedChanged: if (wanted) recount()
+
+        Heading {
+            text: section.heading
+            visible: section.showHeading
+        }
+        Flow {
+            id: flow
+            Layout.fillWidth: true
+            spacing: panel.cellSpacing
+            onChildrenChanged: section.recount()
+
+            Repeater {
+                model: section.wanted ? section.appModel : null
+
+                AppButton {
+                    required property var model
+                    required property int index
+                    objectName: "app"
+                    readonly property bool hit: panel.matches(model.display)
+                    visible: hit
+                    onHitChanged: section.recount()
+                    listMode: !panel.cfg.launcherGridView
+                    width: listMode ? flow.width : panel.cellWidth(flow.width)
+                    height: visible ? implicitHeight : 0
+                    iconSource: model.decoration
+                    label: model.display
+                    note: model.description || ""
+                    onLaunched: { if (!panel.canLaunch()) return; if (!panel.applet.launchPinned(model.favoriteId ?? "")) section.appModel.trigger(index, "", null); panel.closeRequested(); }
+                    onMenuRequested: (src, x, y) => panel.showMenu(model.favoriteId ?? "", src, x, y)
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
 
             // ---------------- rail ----------------
             // A slightly darker band with a hairline on its right edge.
@@ -445,6 +553,7 @@ Item {
                         leftPadding: Kirigami.Units.smallSpacing * 2
                         rightPadding: Kirigami.Units.smallSpacing * 2
                         activeFocusOnTab: false
+                        focusPolicy: Qt.NoFocus
                         hoverEnabled: true
 
                         background: Rectangle {
@@ -631,6 +740,15 @@ Item {
                         else if (panel.topApp)
                             panel.topApp.launched();
                         else {
+                            const hit = panel.searchTarget();
+                            if (hit && hit.model.trigger) {
+                                if (panel.canLaunch()) {
+                                    if (!panel.applet.launchPinned(String(hit.model.data(hit.model.index(hit.index, 0), Qt.UserRole + 3) || "")))
+                                        hit.model.trigger(hit.index, "", null);
+                                    panel.closeRequested();
+                                }
+                                return;
+                            }
                             const n = search.nextItemInFocusChain(true);
                             if (n && n !== search && n.launched)
                                 n.launched();
@@ -821,66 +939,19 @@ Item {
                             }
                         }
 
-                        // Every category: one view for a category, all of them, or the search matches.
+                        // All apps and search use one flat list; the rail categories stay navigable.
+                        AppSection {
+                            appModel: panel.flatAppsModel()
+                            wanted: panel.searching || panel.view === "all"
+                            showHeading: false
+                        }
                         Repeater {
                             model: cats
 
-                            ColumnLayout {
-                                id: section
-                                required property var model
-                                required property int index
-                                readonly property var apps: model.display !== "" ? cats.modelForRow(index) : null
-                                readonly property bool wanted: panel.searching || panel.view === "all" || panel.view === index
-
-                                visible: wanted && apps !== null && visibleCount > 0
-                                Layout.fillWidth: true
-                                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
-                                Layout.rightMargin: Kirigami.Units.largeSpacing * 1.5
-                                Layout.preferredHeight: visible ? implicitHeight : 0
-
-                                property int visibleCount: 0
-                                function recount() {
-                                    let n = 0;
-                                    // Count matches, not `visible`: a hidden section makes every
-                                    // button invisible, so it could never be shown again.
-                                    for (let i = 0; i < flow.children.length; i++) {
-                                        if (flow.children[i].objectName === "app" && flow.children[i].hit)
-                                            n++;
-                                    }
-                                    visibleCount = n;
-                                }
-
-                                Heading {
-                                    text: section.model.display
-                                    visible: panel.view === "all" || panel.searching
-                                }
-                                Flow {
-                                    id: flow
-                                    Layout.fillWidth: true
-                                    spacing: panel.cellSpacing
-                                    onChildrenChanged: section.recount()
-
-                                    Repeater {
-                                        model: section.wanted ? section.apps : null
-
-                                        AppButton {
-                                            required property var model
-                                            required property int index
-                                            objectName: "app"
-                                            readonly property bool hit: panel.matches(model.display)
-                                            visible: hit
-                                            onHitChanged: section.recount()
-                                            listMode: !panel.cfg.launcherGridView
-                                            width: listMode ? flow.width : panel.cellWidth(flow.width)
-                                            height: visible ? implicitHeight : 0
-                                            iconSource: model.decoration
-                                            label: model.display
-                                            note: model.description || ""
-                                            onLaunched: { if (!panel.canLaunch()) return; if (!panel.applet.launchPinned(model.favoriteId ?? "")) section.apps.trigger(index, "", null); panel.closeRequested(); }
-                                            onMenuRequested: (src, x, y) => panel.showMenu(model.favoriteId ?? "", src, x, y)
-                                        }
-                                    }
-                                }
+                            AppSection {
+                                appModel: model.display !== "" ? cats.modelForRow(index) : null
+                                wanted: !panel.searching && panel.view !== "all" && panel.view === index
+                                heading: model.display
                             }
                         }
 

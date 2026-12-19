@@ -243,10 +243,30 @@ PlasmoidItem {
         updateRateLimit: 10000
     }
 
-    // A battery sensor with no value means no battery (desktop PC): hide the tile.
-    readonly property bool hasBattery: cfg.showBattery && batteryPercentSensor.value !== undefined
-    readonly property real batteryPercent: batteryPercentSensor.value ?? 0
-    readonly property bool batteryCharging: (batteryRateSensor.value ?? 0) > 0
+    // UPower backs the tile when the KSysGuard sensor id is unset or stale.
+    property real upowerPercent: -1
+    property bool upowerCharging: false
+    ShellRunner {
+        id: batteryState
+        onFinished: (cmd, out) => {
+            const p = out.match(/percentage:\s*([\d.]+)%/);
+            root.upowerPercent = p ? parseFloat(p[1]) : -1;
+            root.upowerCharging = /state:\s*(charging|fully-charged)/.test(out);
+        }
+    }
+    Timer {
+        interval: 10000
+        repeat: true
+        triggeredOnStart: true
+        running: root.cfg.showBattery
+        onTriggered: batteryState.run("b=$(upower -e | grep -m1 -i battery); [ -z \"$b\" ] && exit 0; upower -i \"$b\" | grep -E 'percentage:|state:' | tr '\\n' ' '")
+    }
+
+    readonly property bool hasBattery: cfg.showBattery
+    readonly property real batteryPercent: batteryPercentSensor.value !== undefined
+        ? batteryPercentSensor.value : Math.max(0, root.upowerPercent)
+    readonly property bool batteryCharging: batteryRateSensor.value !== undefined
+        ? (batteryRateSensor.value > 0) : root.upowerCharging
 
     // Todos live in the widget config; popup and tile both edit it through here.
     function todoItems() {
@@ -1749,8 +1769,8 @@ PlasmoidItem {
                     Layout.column: root.colOf("battery")
                     Layout.fillHeight: true
                     visible: root.hasBattery
-                    percent: batteryPercentSensor.value ?? 0
-                    charging: (batteryRateSensor.value ?? 0) > 0
+                    percent: root.batteryPercent
+                    charging: root.batteryCharging
                     edge: Plasmoid.location
                     showDevices: root.cfg.showDevices
                     style: root.cfg.batteryStyle
