@@ -1371,10 +1371,18 @@ PlasmoidItem {
                     peek: root.cfg.peekWindows
                     dockActions: Plasmoid.contextualActions
                     onPinChanged: (id, pinned) => {
-                        if (root.launchersFromTaskManager || id === "")
+                        if (id === "")
                             return;
                         const docked = tasksLoader.item.launcherList;
-                        Plasmoid.configuration.appLaunchers = docked.join(",");
+                        const next = pinned
+                            ? (docked.indexOf(id) >= 0 ? docked : docked.concat([id]))
+                            : docked.filter(d => d !== id);
+                        if (root.launchersFromTaskManager) {
+                            // The panel owns the pins while following it. An explicit dock edit
+                            // takes over the list, so the new pins below are ours to keep.
+                            Plasmoid.configuration.appsFromTaskManager = false;
+                        }
+                        Plasmoid.configuration.appLaunchers = next.join(",");
                         const favs = root.cfg.launcherFavorites.split(",").map(s => s.trim()).filter(s => s !== "");
                         Plasmoid.configuration.launcherFavorites = pinned
                             ? (favs.indexOf(id) >= 0 ? favs : favs.concat([id])).join(",")

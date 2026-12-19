@@ -76,7 +76,7 @@ Item {
             if (launcherIdFor(url) !== "")
                 continue;
             tasks.requestAddLauncher(url);
-            pinChanged(launcherIdFor(url), true);
+            pinChanged(launcherId(url), true);
         }
         return pinned;
     }
@@ -87,6 +87,10 @@ Item {
         // The launcherList entry that matches this app, or "" when it is not pinned.
         const pos = tasks.launcherPosition(url);
         return pos >= 0 ? tasks.launcherList[pos] : "";
+    }
+    function launcherId(url) {
+        // A freshly added launcher may not be in the model yet; fall back to its URL.
+        return launcherIdFor(url) || String(url);
     }
 
     // Left click: launch a launcher, cycle the windows of a group, otherwise
@@ -535,13 +539,13 @@ Item {
             icon: pinned ? "window-unpin" : "pin"
             onClicked: {
                 const url = apps.menuApp.model.LauncherUrlWithoutIcon;
-                if (pinned) {
+                if (apps.launcherIdFor(url) !== "") {
                     const id = apps.launcherIdFor(url);
                     apps.tasks.requestRemoveLauncher(url);
                     apps.pinChanged(id, false);
                 } else {
                     apps.tasks.requestAddLauncher(url);
-                    apps.pinChanged(apps.launcherIdFor(url), true);
+                    apps.pinChanged(apps.launcherId(url), true);
                 }
             }
         }
