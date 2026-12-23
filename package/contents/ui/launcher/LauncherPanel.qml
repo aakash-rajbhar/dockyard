@@ -482,6 +482,10 @@ Item {
                 Layout.fillHeight: true
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 10.5
                 color: Qt.alpha(Qt.darker(Kirigami.Theme.backgroundColor, 1.6), 0.35)
+                topLeftRadius: Kirigami.Units.cornerRadius * 2
+                bottomLeftRadius: Kirigami.Units.cornerRadius * 2
+                topRightRadius: 0
+                bottomRightRadius: 0
 
                 Rectangle {
                     anchors.right: parent.right
