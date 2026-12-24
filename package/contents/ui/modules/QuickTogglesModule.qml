@@ -24,7 +24,7 @@ Tile {
     // Screen edge the dock sits on, so the flyout opens away from it.
     property int edge: PlasmaCore.Types.BottomEdge
 
-    padding: Math.round(height * 0.165)
+    padding: Math.round(crossSize * 0.165)
 
     readonly property bool strip: layoutStyle === "strip"
     readonly property bool flyoutOpen: flyout.visible
@@ -33,13 +33,14 @@ Tile {
     signal detailRequested(string key)
     signal moreRequested()
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real iconSize: Math.round(inner * 0.52)
     // System blue from docs/STYLE.md; the "on" look stays blue whatever the theme accent is.
     // The dock accent picked in settings, else the system blue.
     readonly property color accent: DockAccent.color
 
-    implicitWidth: strip ? Math.round(inner * 2.7) + padding * 2 : row.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (strip ? Math.round(inner * 2.7) + padding * 2 : row.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (strip ? Math.round(inner * 2.7) + padding * 2 : row.implicitHeight + padding * 2) : 0
 
     // Tapping the tile body opens the flyout (the pill row opens it from its grid button).
     onClicked: if (strip) openFlyout("main")
@@ -105,9 +106,10 @@ Tile {
         }
     }
 
-    Row {
+    Grid {
         visible: qt.strip
         anchors.centerIn: parent
+        columns: qt.vertical ? 1 : 4
         spacing: Math.round(qt.inner * 0.22)
 
         Repeater {
@@ -131,11 +133,11 @@ Tile {
         }
     }
 
-    Row {
+    Grid {
         id: row
         visible: !qt.strip
         anchors.centerIn: parent
-        height: qt.inner
+        columns: qt.vertical ? 1 : 1000
         spacing: Math.round(qt.inner * 0.16)
 
         // Count-based model: delegates are kept across polls and only re-read `item`.
@@ -151,9 +153,9 @@ Tile {
                 readonly property color ink: qt.inkFor(on)
                 readonly property real inkOpacity: item.available ? 1 : 0.5
 
-                width: detail ? main.width + divider.width + chevron.width : qt.inner
-                height: qt.inner
-                radius: height / 2
+                width: qt.vertical ? qt.inner : (detail ? main.width + divider.width + chevron.width : qt.inner)
+                height: qt.vertical ? (detail ? main.height + divider.height + chevron.height : qt.inner) : qt.inner
+                radius: (qt.vertical ? width : height) / 2
                 color: qt.fillFor(on)
                 border.width: 1
                 border.color: qt.borderFor(on)
@@ -164,16 +166,17 @@ Tile {
 
                 PressButton {
                     id: main
-                    width: pill.detail ? Math.round(qt.inner * 1.4) : qt.inner
-                    height: qt.inner
+                    width: qt.vertical ? qt.inner : (pill.detail ? Math.round(qt.inner * 1.4) : qt.inner)
+                    height: qt.vertical ? (pill.detail ? Math.round(qt.inner * 1.25) : qt.inner) : qt.inner
                     enabled: !!pill.item.available
                     onClicked: qt.toggled(pill.item.key)
 
                     contentItem: Item {
                         Kirigami.Icon {
                             anchors.centerIn: parent
-                            // Optically centre the icon in the left half of a pill.
-                            anchors.horizontalCenterOffset: pill.detail ? qt.inner * 0.04 : 0
+                            // Optically centre the icon in the main half of a two-part pill.
+                            anchors.horizontalCenterOffset: !qt.vertical && pill.detail ? qt.inner * 0.04 : 0
+                            anchors.verticalCenterOffset: qt.vertical && pill.detail ? qt.inner * 0.04 : 0
                             width: qt.iconSize
                             height: qt.iconSize
                             source: qt.iconUrl(pill.item.icon || "grid")
@@ -193,29 +196,32 @@ Tile {
                 Rectangle {
                     id: divider
                     visible: pill.detail
-                    x: main.width
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: pill.detail ? 1 : 0
-                    height: qt.inner * 0.5
+                    x: qt.vertical ? (parent.width - width) / 2 : main.width
+                    y: qt.vertical ? main.height : (parent.height - height) / 2
+                    width: qt.vertical ? qt.inner * 0.5 : (pill.detail ? 1 : 0)
+                    height: qt.vertical ? (pill.detail ? 1 : 0) : qt.inner * 0.5
                     color: pill.on ? Qt.alpha("white", 0.45) : Qt.alpha(Kirigami.Theme.textColor, 0.35)
                 }
 
                 PressButton {
                     id: chevron
                     visible: pill.detail
-                    x: main.width + divider.width
-                    width: pill.detail ? Math.round(qt.inner * 1.02) : 0
-                    height: qt.inner
+                    x: qt.vertical ? 0 : main.width + divider.width
+                    y: qt.vertical ? main.height + divider.height : 0
+                    width: qt.vertical ? qt.inner : (pill.detail ? Math.round(qt.inner * 1.02) : 0)
+                    height: qt.vertical ? (pill.detail ? Math.round(qt.inner * 0.85) : 0) : qt.inner
                     enabled: !!pill.item.available
                     onClicked: qt.openFlyout(pill.item.key === "wifi" ? "wifi" : "bluetooth")
 
                     contentItem: Item {
                         Kirigami.Icon {
                             anchors.centerIn: parent
-                            anchors.horizontalCenterOffset: -qt.inner * 0.04
+                            anchors.horizontalCenterOffset: qt.vertical ? 0 : -qt.inner * 0.04
+                            anchors.verticalCenterOffset: qt.vertical ? -qt.inner * 0.04 : 0
                             width: Math.round(qt.inner * 0.4)
                             height: width
                             source: qt.iconUrl("chevron-right")
+                            rotation: qt.vertical ? 90 : 0
                             isMask: true
                             color: pill.ink
                             opacity: pill.inkOpacity

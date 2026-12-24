@@ -13,9 +13,10 @@ Tile {
     property bool active: true
     property var items: [] // [{ title, url }]
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
-    implicitWidth: Math.round(height * 3)
+    implicitWidth: vertical ? 0 : Math.round(height * 3)
+    implicitHeight: vertical ? (col.implicitHeight + padding * 2) : 0
 
     ShellRunner {
         id: shell
@@ -44,14 +45,18 @@ Tile {
     }
 
     Column {
+        id: col
         anchors.fill: parent
         anchors.margins: tile.padding
-        anchors.leftMargin: tile.padding * 1.3
-        anchors.rightMargin: tile.padding * 1.3
-        spacing: tile.inner * 0.03
+        anchors.leftMargin: tile.vertical ? tile.padding : tile.padding * 1.3
+        anchors.rightMargin: tile.vertical ? tile.padding : tile.padding * 1.3
+        spacing: tile.inner * (tile.vertical ? 0.08 : 0.03)
 
         PlasmaComponents.Label {
-            text: i18n("Recently opened")
+            width: tile.vertical ? parent.width : undefined
+            horizontalAlignment: tile.vertical ? Text.AlignHCenter : Text.AlignLeft
+            elide: Text.ElideRight
+            text: tile.vertical ? i18n("Recent") : i18n("Recently opened")
             opacity: 0.7
             font.pixelSize: Math.max(7, tile.inner * 0.2)
             font.weight: Font.DemiBold
@@ -64,7 +69,7 @@ Tile {
                 id: row
                 required property var modelData
                 width: parent.width
-                height: tile.inner * 0.24
+                height: tile.inner * (tile.vertical ? 0.34 : 0.24)
                 onClicked: opener.run("xdg-open '" + modelData.url.replace(/'/g, "'\\''") + "'")
 
                 background: Rectangle {
@@ -74,6 +79,7 @@ Tile {
                 contentItem: PlasmaComponents.Label {
                     text: row.modelData.title
                     elide: Text.ElideRight
+                    horizontalAlignment: tile.vertical ? Text.AlignHCenter : Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: Math.max(7, tile.inner * 0.2)
                 }

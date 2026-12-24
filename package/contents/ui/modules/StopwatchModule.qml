@@ -18,12 +18,13 @@ Tile {
     property real startedAt: 0   // Date.now() value at the start of the current run
     property real clock: Date.now() // refreshed by the tick timer
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real elapsedMs: running ? baseMs + (clock - startedAt) : baseMs
     // QML has no effectiveVisible, so walk the parents: hidden anywhere means no ticks.
     readonly property bool onScreen: sw.isOnScreen()
 
-    implicitWidth: layout.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (layout.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (layout.implicitHeight + padding * 2) : 0
 
     function isOnScreen() {
         let item = sw;
@@ -71,24 +72,29 @@ Tile {
         onTriggered: sw.clock = Date.now()
     }
 
-    RowLayout {
+    GridLayout {
         id: layout
         anchors.centerIn: parent
-        height: sw.inner
-        spacing: sw.inner * 0.22
+        width: sw.vertical ? sw.inner : undefined
+        height: sw.vertical ? undefined : sw.inner
+        columns: sw.vertical ? 1 : 3
+        columnSpacing: sw.vertical ? 0 : sw.inner * 0.22
+        rowSpacing: sw.vertical ? sw.inner * 0.16 : 0
 
         Column {
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: sw.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
 
             PlasmaComponents.Label {
-                text: i18n("Stopwatch")
+                anchors.horizontalCenter: sw.vertical ? parent.horizontalCenter : undefined
+                text: sw.vertical ? i18n("Watch") : i18n("Stopwatch")
                 color: "#FF9F0A"
-                font.pixelSize: sw.inner * 0.22
+                font.pixelSize: Math.max(7, sw.inner * 0.22)
                 font.weight: Font.DemiBold
             }
             PlasmaComponents.Label {
+                anchors.horizontalCenter: sw.vertical ? parent.horizontalCenter : undefined
                 text: sw.fmt(sw.elapsedMs)
-                font.pixelSize: sw.inner * 0.46
+                font.pixelSize: Math.max(8, sw.inner * (sw.vertical ? 0.26 : 0.46))
                 font.weight: Font.Bold
                 font.features: { "tnum": 1 }
             }
@@ -98,7 +104,7 @@ Tile {
             id: resetButton
             Layout.preferredWidth: sw.inner * 0.5
             Layout.preferredHeight: sw.inner * 0.5
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: sw.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             enabled: sw.running || sw.baseMs > 0
             scale: pressed ? 0.94 : 1
             onClicked: sw.reset()
@@ -125,7 +131,7 @@ Tile {
             id: playButton
             Layout.preferredWidth: sw.inner * 0.72
             Layout.preferredHeight: sw.inner * 0.72
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: sw.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             scale: pressed ? 0.94 : 1
             onClicked: sw.toggle()
 

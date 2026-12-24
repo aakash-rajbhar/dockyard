@@ -11,18 +11,21 @@ import "../components/accent"
 // Green while charging, red under 20%, accent otherwise.
 Item {
     id: tile
-    property real padding: Math.round(height * 0.14)
-    property real radius: height * 0.24
+    property bool vertical: false
+    readonly property real crossSize: vertical ? width : height
+    property real padding: Math.round(crossSize * 0.14)
+    property real radius: crossSize * 0.24
 
     property string variant: "core"
     property real percent
     property bool charging
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property color level: charging ? Kirigami.Theme.positiveTextColor
         : (percent < 20 ? Kirigami.Theme.negativeTextColor : DockAccent.color)
 
-    implicitWidth: variant === "dots" ? Math.round(height * 2.2) : variant === "gauge" ? Math.round(height * 1.5) : height
+    implicitWidth: vertical ? 0 : (variant === "dots" ? Math.round(height * 2.2) : variant === "gauge" ? Math.round(height * 1.5) : height)
+    implicitHeight: vertical ? (variant === "dots" ? Math.round(width * 1.75) : variant === "gauge" ? Math.round(width * 1.05) : width) : 0
 
     // Core: the fill rises like liquid inside the tile.
     Item {
@@ -73,13 +76,15 @@ Item {
         anchors.centerIn: parent
         spacing: tile.inner * 0.12
 
-        Row {
+        Grid {
+            anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
+            columns: tile.vertical ? 2 : 10
             spacing: tile.inner * 0.1
             Repeater {
                 model: 10
                 Rectangle {
                     required property int index
-                    width: tile.inner * 0.17
+                    width: tile.inner * (tile.vertical ? 0.22 : 0.17)
                     height: width
                     radius: width / 2
                     color: index < Math.round(tile.percent / 10) ? tile.level : Qt.alpha(Kirigami.Theme.textColor, 0.18)
@@ -90,8 +95,9 @@ Item {
             }
         }
         PlasmaComponents.Label {
+            anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
             text: Math.round(tile.percent) + "%" + (tile.charging ? "  ⚡" : "")
-            font.pixelSize: tile.inner * 0.3
+            font.pixelSize: tile.inner * (tile.vertical ? 0.26 : 0.3)
             font.weight: Font.Bold
             font.features: { "tnum": 1 }
         }

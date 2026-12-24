@@ -21,14 +21,16 @@ Tile {
 
     signal settingsRequested()
 
-    readonly property real contentHeight: height - padding * 2
-    readonly property real boltSize: Math.max(8, contentHeight * 0.4)
+    readonly property real contentSize: crossSize - padding * 2
+    readonly property real boltSize: Math.max(8, contentSize * 0.4)
     readonly property color accentColor: charging
         ? Kirigami.Theme.positiveTextColor
         : (percent < 20 ? Kirigami.Theme.negativeTextColor : DockAccent.color)
 
-    implicitWidth: style !== "default" ? faces.implicitWidth
-        : ring.width + padding * 2 + (charging ? Kirigami.Units.smallSpacing + boltSize : 0)
+    implicitWidth: vertical ? 0 : (style !== "default" ? faces.implicitWidth
+        : ring.width + padding * 2 + (charging ? Kirigami.Units.smallSpacing + boltSize : 0))
+    implicitHeight: vertical ? (style !== "default" ? faces.implicitHeight
+        : ring.height + padding * 2 + (charging ? Kirigami.Units.smallSpacing + boltSize : 0)) : 0
 
     // Tapping the tile toggles the Power & Battery flyout.
     onClicked: flyout.visible = !flyout.visible
@@ -49,7 +51,7 @@ Tile {
         visible: root.style === "default"
         x: root.padding
         y: root.padding
-        height: root.contentHeight
+        height: root.contentSize
         width: height
         value: root.percent
         label: "BAT"
@@ -61,9 +63,8 @@ Tile {
         visible: root.charging && root.style === "default"
         source: "battery-charging"
         color: Kirigami.Theme.positiveTextColor
-        anchors.left: ring.right
-        anchors.leftMargin: Kirigami.Units.smallSpacing
-        anchors.verticalCenter: parent.verticalCenter
+        x: root.vertical ? (root.width - width) / 2 : ring.x + ring.width + Kirigami.Units.smallSpacing
+        y: root.vertical ? ring.y + ring.height + Kirigami.Units.smallSpacing : (root.height - height) / 2
         width: root.boltSize
         height: root.boltSize
     }
@@ -72,6 +73,7 @@ Tile {
         id: faces
         anchors.fill: parent
         visible: root.style !== "default"
+        vertical: root.vertical
         variant: root.style
         percent: root.percent
         charging: root.charging

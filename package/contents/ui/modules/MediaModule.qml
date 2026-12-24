@@ -93,13 +93,14 @@ Tile {
     signal pinRequested(var player)
     signal pauseAllRequested()
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
-    implicitWidth: style !== "default" ? faces.implicitWidth : row.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (style !== "default" ? faces.implicitWidth : row.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (style !== "default" ? faces.implicitHeight : vRow.implicitHeight + padding * 2) : 0
 
     RowLayout {
         id: row
-        visible: media.style === "default"
+        visible: !media.vertical && media.style === "default"
         anchors.fill: parent
         anchors.margins: media.padding
         spacing: media.padding
@@ -222,10 +223,139 @@ Tile {
         }
     }
 
+    clip: true
+
+    Column {
+        id: vRow
+        visible: media.vertical && media.style === "default"
+        anchors.centerIn: parent
+        width: Math.max(0, media.inner)
+        spacing: Math.max(4, media.padding * 0.8)
+
+        Kirigami.ShadowedImage {
+            id: vArt
+            visible: !!media.player && (status === Image.Ready || !!media.player.artUrl)
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, media.inner)
+            height: width
+            source: media.player?.artUrl ?? ""
+            fillMode: Image.PreserveAspectCrop
+            radius: media.inner * 0.22
+            sourceSize: Qt.size(media.inner * 2, media.inner * 2)
+        }
+        Rectangle {
+            visible: !vArt.visible
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, media.inner)
+            height: width
+            radius: media.inner * 0.22
+            color: Qt.alpha(Kirigami.Theme.textColor, 0.1)
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                width: parent.width * (isMask ? 0.5 : 0.8)
+                height: width
+                source: media.idleIcon
+                isMask: media.idleIcon.endsWith("-symbolic")
+                color: media.player ? Kirigami.Theme.textColor : media.accent
+                opacity: media.player ? 0.78 : 1
+            }
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width
+            height: Math.max(2, media.inner * 0.08)
+            visible: media.showProgress && !!media.player && media.trackLength > 0
+            radius: height / 2
+            color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
+            Rectangle {
+                width: parent.width * media.progress
+                height: parent.height
+                radius: height / 2
+                color: media.accent
+            }
+        }
+        QQC2.AbstractButton {
+            id: vPlayButton
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, Math.round(media.inner * 0.82))
+            height: width
+            enabled: media.player ? media.player.canControl : media.launchable
+            scale: pressed ? 0.94 : 1
+            onClicked: media.player ? control.send(media.player, "PlayPause") : media.launchRequested()
+
+            Behavior on scale {
+                NumberAnimation { duration: 80 }
+            }
+
+            background: Rectangle {
+                radius: width / 2
+                color: media.accent
+                opacity: vPlayButton.enabled ? 1 : 0.5
+            }
+            contentItem: Item {
+                Kirigami.Icon {
+                    readonly property real glyph: Math.round(vPlayButton.width * 0.48)
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: media.playing ? 0 : Math.round(glyph * 0.07)
+                    width: glyph
+                    height: glyph
+                    roundToIconSize: false
+                    source: media.playing ? "media-playback-pause" : "media-playback-start"
+                    isMask: true
+                    color: "white"
+                }
+            }
+        }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: Math.max(2, Math.round(media.inner * 0.06))
+            readonly property real btnSize: Math.max(14, Math.floor((media.inner - spacing) / 2))
+
+            Repeater {
+                model: [
+                    { icon: "media-skip-backward", method: "Previous" },
+                    { icon: "media-skip-forward", method: "Next" }
+                ]
+                QQC2.AbstractButton {
+                    id: skipBtn
+                    required property var modelData
+                    implicitWidth: parent.btnSize
+                    implicitHeight: parent.btnSize
+                    width: parent.btnSize
+                    height: parent.btnSize
+                    padding: 0
+                    enabled: control.controllable(media.player)
+                    hoverEnabled: true
+                    onClicked: control.send(media.player, modelData.method)
+                    scale: pressed ? 0.92 : 1
+                    Behavior on scale { NumberAnimation { duration: 80 } }
+
+                    background: Rectangle {
+                        radius: width / 2
+                        color: Qt.alpha(Kirigami.Theme.textColor, skipBtn.hovered ? 0.14 : 0)
+                    }
+                    contentItem: Item {
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: Math.round(skipBtn.width * 0.72)
+                            height: width
+                            roundToIconSize: false
+                            source: skipBtn.modelData.icon
+                            isMask: true
+                            color: Kirigami.Theme.textColor
+                            opacity: skipBtn.enabled ? 0.9 : 0.45
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     MediaFaces {
         id: faces
         anchors.fill: parent
         visible: media.style !== "default"
+        vertical: media.vertical
         variant: media.style
         player: media.player
         playing: media.playing
@@ -244,8 +374,20 @@ Tile {
         id: openLater
         interval: 80
         onTriggered: {
-            menu.placement = Plasmoid.location === PlasmaCore.Types.TopEdge
-                ? PlasmaExtras.Menu.BottomPosedLeftAlignedPopup : PlasmaExtras.Menu.TopPosedLeftAlignedPopup;
+            switch (Plasmoid.location) {
+            case PlasmaCore.Types.TopEdge:
+                menu.placement = PlasmaExtras.Menu.BottomPosedLeftAlignedPopup;
+                break;
+            case PlasmaCore.Types.LeftEdge:
+                menu.placement = PlasmaExtras.Menu.RightPosedTopAlignedPopup;
+                break;
+            case PlasmaCore.Types.RightEdge:
+                menu.placement = PlasmaExtras.Menu.LeftPosedTopAlignedPopup;
+                break;
+            default:
+                menu.placement = PlasmaExtras.Menu.TopPosedLeftAlignedPopup;
+                break;
+            }
             menu.openRelative();
         }
     }

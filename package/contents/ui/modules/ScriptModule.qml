@@ -24,7 +24,7 @@ Tile {
         ? "" : "timeout -k 2 30 sh -c '" + command.trim().replace(/'/g, "'\\''") + "'"
     readonly property var lines: output.split("\n")
     readonly property bool failed: exitCode !== 0
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
     function refresh() {
         if (!active || wrapped === "" || busy)
@@ -42,7 +42,8 @@ Tile {
     }
 
     hoverName: failed ? (errorOutput || output) : (output || label)
-    implicitWidth: Math.round(height * 2.9)
+    implicitWidth: vertical ? 0 : Math.round(height * 2.9)
+    implicitHeight: vertical ? (col.implicitHeight + padding * 2) : 0
 
     ShellRunner {
         id: shell
@@ -66,23 +67,26 @@ Tile {
     }
 
     Column {
+        id: col
         anchors.fill: parent
         anchors.margins: root.padding
-        anchors.leftMargin: root.padding * 1.3
-        anchors.rightMargin: root.padding * 1.3
-        spacing: root.inner * 0.02
+        anchors.leftMargin: root.vertical ? root.padding : root.padding * 1.3
+        anchors.rightMargin: root.vertical ? root.padding : root.padding * 1.3
+        spacing: root.inner * (root.vertical ? 0.08 : 0.02)
 
         Item {
             width: parent.width
-            height: root.inner * 0.3
+            height: root.inner * (root.vertical ? 0.42 : 0.3)
 
             Kirigami.Icon {
                 id: icon
+                x: root.vertical ? (parent.width - width) / 2 : 0
                 width: parent.height
                 height: width
                 source: root.failed ? "dialog-warning" : (root.iconName || "utilities-terminal")
             }
             PlasmaComponents.Label {
+                visible: !root.vertical
                 anchors.left: icon.right
                 anchors.leftMargin: root.inner * 0.08
                 anchors.right: parent.right
@@ -96,18 +100,21 @@ Tile {
 
         PlasmaComponents.Label {
             width: parent.width
+            horizontalAlignment: root.vertical ? Text.AlignHCenter : Text.AlignLeft
             text: root.wrapped === "" ? i18n("No command")
                 : root.failed ? (root.exitCode === 124 ? i18n("Timed out") : i18n("Error"))
                 : root.output !== "" ? root.lines[0]
                 : root.busy ? "…" : i18n("No output")
             elide: Text.ElideRight
-            font.pixelSize: Math.max(10, root.inner * 0.3)
+            font.pixelSize: Math.max(9, root.inner * (root.vertical ? 0.26 : 0.3))
             font.weight: Font.Bold
             font.features: { "tnum": 1 }
         }
 
         PlasmaComponents.Label {
             width: parent.width
+            visible: text !== ""
+            horizontalAlignment: root.vertical ? Text.AlignHCenter : Text.AlignLeft
             text: root.failed ? i18n("Exit code %1", root.exitCode) : (root.lines[1] ?? "")
             elide: Text.ElideRight
             opacity: 0.78

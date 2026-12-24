@@ -13,9 +13,10 @@ Tile {
     property var zones: ["America/New_York", "Europe/London", "Asia/Tokyo"]
     property date now: new Date()
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
-    implicitWidth: layout.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (layout.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (layout.implicitHeight + padding * 2) : 0
 
     // Last IANA path segment, underscores to spaces: "America/New_York" -> "New York".
     function cityName(zone) {
@@ -80,11 +81,15 @@ Tile {
              + String(shifted.getUTCMinutes()).padStart(2, "0");
     }
 
-    RowLayout {
+    GridLayout {
         id: layout
         anchors.centerIn: parent
-        height: wc.inner
-        spacing: wc.inner * 0.5
+        width: wc.vertical ? Math.max(0, wc.width - wc.padding * 2) : undefined
+        height: wc.vertical ? undefined : wc.inner
+        columns: wc.vertical ? 1 : -1
+        rows: wc.vertical ? -1 : 1
+        columnSpacing: wc.vertical ? 0 : wc.inner * 0.5
+        rowSpacing: wc.vertical ? wc.inner * 0.2 : 0
 
         Repeater {
             model: wc.zones.slice(0, 3)
@@ -92,17 +97,23 @@ Tile {
             delegate: Column {
                 id: clockColumn
                 required property var modelData
-                Layout.alignment: Qt.AlignVCenter
+                Layout.alignment: wc.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
+                Layout.fillWidth: wc.vertical
 
                 PlasmaComponents.Label {
+                    width: wc.vertical ? parent.width : undefined
+                    horizontalAlignment: wc.vertical ? Text.AlignHCenter : Text.AlignLeft
                     text: wc.timeIn(clockColumn.modelData)
-                    font.pixelSize: wc.inner * 0.42
+                    font.pixelSize: Math.max(8, wc.inner * (wc.vertical ? 0.34 : 0.42))
                     font.weight: Font.Medium
                     font.features: { "tnum": 1 }
                 }
                 PlasmaComponents.Label {
+                    width: wc.vertical ? parent.width : undefined
+                    horizontalAlignment: wc.vertical ? Text.AlignHCenter : Text.AlignLeft
+                    elide: Text.ElideRight
                     text: wc.cityName(clockColumn.modelData)
-                    font.pixelSize: wc.inner * 0.2
+                    font.pixelSize: Math.max(7, wc.inner * 0.2)
                     opacity: 0.78
                 }
             }

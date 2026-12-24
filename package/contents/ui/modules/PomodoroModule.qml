@@ -25,13 +25,14 @@ Tile {
     property int completed: 0            // finished focus sessions
 
     readonly property bool focusing: phase === "focus"
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property color accent: focusing ? "#FF3B30" : Kirigami.Theme.positiveTextColor
     readonly property real shownMs: running ? Math.max(0, endAt - clock) : leftMs
     // QML has no effectiveVisible, so walk the parents: hidden anywhere means no ticks.
     readonly property bool onScreen: pomo.isOnScreen()
 
-    implicitWidth: layout.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (layout.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (layout.implicitHeight + padding * 2) : 0
 
     function isOnScreen() {
         let item = pomo;
@@ -111,33 +112,38 @@ Tile {
         }
     }
 
-    RowLayout {
+    GridLayout {
         id: layout
         anchors.centerIn: parent
-        height: pomo.inner
-        spacing: pomo.inner * 0.22
+        width: pomo.vertical ? pomo.inner : undefined
+        height: pomo.vertical ? undefined : pomo.inner
+        columns: pomo.vertical ? 1 : 3
+        columnSpacing: pomo.vertical ? 0 : pomo.inner * 0.22
+        rowSpacing: pomo.vertical ? pomo.inner * 0.16 : 0
 
         Column {
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: pomo.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
 
             PlasmaComponents.Label {
+                anchors.horizontalCenter: pomo.vertical ? parent.horizontalCenter : undefined
                 text: pomo.mmss(pomo.shownMs)
-                font.pixelSize: pomo.inner * 0.5
+                font.pixelSize: Math.max(9, pomo.inner * (pomo.vertical ? 0.32 : 0.5))
                 font.weight: Font.Bold
                 font.features: { "tnum": 1 }
             }
             Row {
-                spacing: pomo.inner * 0.15
+                anchors.horizontalCenter: pomo.vertical ? parent.horizontalCenter : undefined
+                spacing: pomo.inner * 0.12
 
                 PlasmaComponents.Label {
                     text: pomo.focusing ? "Focus" : "Break"
                     color: pomo.accent
-                    font.pixelSize: pomo.inner * 0.22
+                    font.pixelSize: Math.max(7, pomo.inner * 0.22)
                     font.weight: Font.Medium
                 }
                 PlasmaComponents.Label {
                     text: (pomo.completed % 4) + "/4"
-                    font.pixelSize: pomo.inner * 0.22
+                    font.pixelSize: Math.max(7, pomo.inner * 0.22)
                     font.features: { "tnum": 1 }
                     opacity: 0.78
                 }
@@ -148,7 +154,7 @@ Tile {
             id: skipButton
             Layout.preferredWidth: pomo.inner * 0.5
             Layout.preferredHeight: pomo.inner * 0.5
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: pomo.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             scale: pressed ? 0.94 : 1
             onClicked: pomo.skip()
 
@@ -173,7 +179,7 @@ Tile {
             id: playButton
             Layout.preferredWidth: pomo.inner * 0.72
             Layout.preferredHeight: pomo.inner * 0.72
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: pomo.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             scale: pressed ? 0.94 : 1
             onClicked: pomo.toggle()
 

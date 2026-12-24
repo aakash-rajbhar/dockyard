@@ -10,13 +10,14 @@ Tile {
     property real down // bytes per second
     property real up   // bytes per second
 
-    readonly property real contentHeight: height - padding * 2
-    readonly property real fontSize: Math.max(8, height * 0.24)
+    readonly property real contentSize: crossSize - padding * 2
+    readonly property real fontSize: Math.max(8, crossSize * (vertical ? 0.21 : 0.24))
     readonly property real arrowWidth: arrowSizer.implicitWidth
     // Widest value we expect ("888.8G"), so the tile width does not jump.
     readonly property real valueWidth: valueSizer.implicitWidth
 
-    implicitWidth: arrowWidth + Kirigami.Units.smallSpacing + valueWidth + padding * 2
+    implicitWidth: vertical ? 0 : (arrowWidth + Kirigami.Units.smallSpacing + valueWidth + padding * 2)
+    implicitHeight: vertical ? Math.max(width, vCol.implicitHeight + padding * 2) : 0
 
     // Compact rate: B, K, M, G. One decimal below 10, none from 10 up.
     function formatRate(bytes) {
@@ -48,9 +49,10 @@ Tile {
     }
 
     Item {
+        visible: !root.vertical
         anchors.centerIn: parent
         width: root.arrowWidth + Kirigami.Units.smallSpacing + root.valueWidth
-        height: root.contentHeight
+        height: root.contentSize
 
         PlasmaComponents.Label {
             anchors.left: parent.left
@@ -90,6 +92,31 @@ Tile {
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignRight
             text: root.formatRate(root.up)
+            font.pixelSize: root.fontSize
+            font.features: { "tnum": 1 }
+        }
+    }
+
+    Column {
+        id: vCol
+        visible: root.vertical
+        anchors.centerIn: parent
+        width: Math.max(0, root.width - root.padding * 2)
+        spacing: Math.max(2, root.padding * 0.4)
+
+        PlasmaComponents.Label {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: "↓" + root.formatRate(root.down)
+            font.pixelSize: root.fontSize
+            font.features: { "tnum": 1 }
+        }
+        PlasmaComponents.Label {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: "↑" + root.formatRate(root.up)
             font.pixelSize: root.fontSize
             font.features: { "tnum": 1 }
         }

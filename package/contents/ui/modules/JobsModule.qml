@@ -162,46 +162,58 @@ Tile {
         }
     }
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real textSize: Math.max(Kirigami.Theme.smallFont.pixelSize, inner * 0.3)
 
-    implicitWidth: row.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (row.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (row.implicitHeight + padding * 2) : 0
 
-    RowLayout {
+    GridLayout {
         id: row
         anchors.centerIn: parent
-        height: pill.inner
-        spacing: pill.padding
+        width: pill.vertical ? pill.inner : undefined
+        height: pill.vertical ? undefined : pill.inner
+        columns: pill.vertical ? 1 : 3
+        columnSpacing: pill.vertical ? 0 : pill.padding
+        rowSpacing: pill.vertical ? Math.max(2, pill.padding * 0.6) : 0
 
         Kirigami.Icon {
             Layout.preferredWidth: Math.round(pill.inner * 0.62)
             Layout.preferredHeight: Layout.preferredWidth
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: pill.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             source: pill.iconName
         }
 
         ColumnLayout {
             Layout.alignment: Qt.AlignVCenter
+            Layout.fillWidth: pill.vertical
             spacing: Math.max(1, pill.padding * 0.2)
 
             PlasmaComponents.Label {
+                visible: !pill.vertical
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 7
                 text: pill.title
                 elide: Text.ElideRight
                 font.pixelSize: pill.textSize
                 font.weight: Font.DemiBold
             }
-            RowLayout {
-                spacing: pill.padding * 0.6
+            GridLayout {
+                Layout.fillWidth: pill.vertical
+                columns: pill.vertical ? 1 : 2
+                columnSpacing: pill.vertical ? 0 : pill.padding * 0.6
+                rowSpacing: pill.vertical ? 2 : 0
 
                 PlasmaComponents.Label {
-                    text: pill.done ? i18n("Finished") : pill.percent + "%"
-                    font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize * 0.9, pill.inner * 0.24)
+                    Layout.fillWidth: pill.vertical
+                    horizontalAlignment: pill.vertical ? Text.AlignHCenter : Text.AlignLeft
+                    text: pill.done ? (pill.vertical ? "✓" : i18n("Finished")) : pill.percent + "%"
+                    font.pixelSize: Math.max(Kirigami.Theme.smallFont.pixelSize * 0.85, pill.inner * 0.24)
                     font.features: { "tnum": 1 }
                     opacity: 0.78
                 }
                 Rectangle {
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                    Layout.fillWidth: pill.vertical
+                    Layout.preferredWidth: pill.vertical ? -1 : Kirigami.Units.gridUnit * 4
                     Layout.preferredHeight: Math.max(3, pill.inner * 0.09)
                     Layout.alignment: Qt.AlignVCenter
                     radius: height / 2
@@ -230,7 +242,7 @@ Tile {
             visible: pill.count > 1
             Layout.preferredWidth: Math.round(pill.inner * 0.5)
             Layout.preferredHeight: Layout.preferredWidth
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: pill.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             radius: width / 2
             color: Qt.alpha(Kirigami.Theme.textColor, 0.12)
 

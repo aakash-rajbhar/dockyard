@@ -9,8 +9,10 @@ import "../components/accent"
 // details, forecast, status, hourly, sun. Data comes from the shared WeatherSource.
 Item {
     id: tile
-    property real padding: Math.round(height * 0.14)
-    property real radius: height * 0.24
+    property bool vertical: false
+    readonly property real crossSize: vertical ? width : height
+    property real padding: Math.round(crossSize * 0.14)
+    property real radius: crossSize * 0.24
 
     property string variant: "details"
     property var weatherSource: null
@@ -20,10 +22,11 @@ Item {
     readonly property var daily: weatherSource ? weatherSource.daily : []
     readonly property string sunrise: weatherSource ? weatherSource.sunrise : ""
     readonly property string sunset: weatherSource ? weatherSource.sunset : ""
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real small: Math.max(7, inner * 0.2)
 
-    implicitWidth: Math.round(height * ({ details: 2.3, forecast: 3.4, status: 2.4, hourly: 3.6, sun: 2.6 }[variant] ?? 2.4))
+    implicitWidth: vertical ? 0 : Math.round(height * ({ details: 2.3, forecast: 3.4, status: 2.4, hourly: 3.6, sun: 2.6 }[variant] ?? 2.4))
+    implicitHeight: vertical ? Math.round(width * ({ details: 2.3, forecast: 3.4, status: 2.0, hourly: 3.8, sun: 1.9 }[variant] ?? 2.4)) : 0
 
     function icon(code) { return weatherSource ? weatherSource.iconFor(code) : ""; }
     function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -50,39 +53,41 @@ Item {
     }
 
     // Details: temperature, wind, rain chance, UV.
-    Row {
+    Grid {
         visible: tile.current !== null && tile.variant === "details"
-        anchors.fill: parent
-        anchors.margins: tile.padding
-        anchors.leftMargin: tile.padding * 1.3
-        spacing: tile.inner * 0.2
+        anchors.centerIn: parent
+        columns: tile.vertical ? 1 : 2
+        spacing: tile.inner * (tile.vertical ? 0.12 : 0.2)
+        verticalItemAlignment: Grid.AlignVCenter
+        horizontalItemAlignment: Grid.AlignHCenter
 
         Column {
-            anchors.verticalCenter: parent.verticalCenter
             PlasmaComponents.Label {
+                anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
                 text: tile.current ? tile.current.temp + "°" : ""
-                font.pixelSize: tile.inner * 0.5
+                font.pixelSize: tile.inner * (tile.vertical ? 0.42 : 0.5)
                 font.weight: Font.Bold
                 font.features: { "tnum": 1 }
             }
             PlasmaComponents.Label {
-                text: tile.current ? "H " + tile.current.max + "°  L " + tile.current.min + "°" : ""
+                anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
+                text: tile.current ? (tile.vertical ? tile.current.max + "°/" + tile.current.min + "°" : "H " + tile.current.max + "°  L " + tile.current.min + "°") : ""
                 font.pixelSize: tile.small
                 opacity: 0.78
                 font.features: { "tnum": 1 }
             }
         }
         Column {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: tile.inner * 0.04
+            spacing: tile.inner * 0.06
             Repeater {
                 model: tile.current ? [
-                    { icon: "weather-windy", text: tile.current.wind + " km/h" },
+                    { icon: "weather-windy", text: tile.vertical ? tile.current.wind + "" : tile.current.wind + " km/h" },
                     { icon: "weather-showers", text: tile.current.rain + "%" },
                     { icon: "weather-clear", text: "UV " + tile.current.uv }
                 ] : []
                 Row {
                     required property var modelData
+                    anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
                     spacing: 4
                     Kirigami.Icon { width: tile.small; height: width; source: parent.modelData.icon }
                     PlasmaComponents.Label {
@@ -96,19 +101,22 @@ Item {
     }
 
     // Today and the next three days.
-    Row {
+    Grid {
         visible: tile.current !== null && tile.variant === "forecast"
         anchors.fill: parent
         anchors.margins: tile.padding
+        columns: tile.vertical ? 1 : 4
         spacing: 0
+        verticalItemAlignment: Grid.AlignVCenter
+        horizontalItemAlignment: Grid.AlignHCenter
 
         Repeater {
             model: tile.daily.slice(0, 4)
             Column {
                 required property var modelData
                 required property int index
-                width: parent.width / 4
-                anchors.verticalCenter: parent.verticalCenter
+                width: tile.vertical ? parent.width : parent.width / 4
+                height: tile.vertical ? parent.height / 4 : undefined
                 spacing: tile.inner * 0.03
                 PlasmaComponents.Label {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -124,7 +132,7 @@ Item {
                 }
                 PlasmaComponents.Label {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: modelData.max + "° " + modelData.min + "°"
+                    text: tile.vertical ? modelData.max + "°/" + modelData.min + "°" : modelData.max + "° " + modelData.min + "°"
                     font.pixelSize: tile.small
                     font.features: { "tnum": 1 }
                 }
@@ -133,27 +141,32 @@ Item {
     }
 
     // Status: condition in words, big temperature.
-    Row {
+    Grid {
         visible: tile.current !== null && tile.variant === "status"
-        anchors.fill: parent
-        anchors.margins: tile.padding
-        anchors.leftMargin: tile.padding * 1.3
-        spacing: tile.inner * 0.12
+        anchors.centerIn: parent
+        columns: tile.vertical ? 1 : 2
+        spacing: tile.inner * (tile.vertical ? 0.06 : 0.12)
+        verticalItemAlignment: Grid.AlignVCenter
+        horizontalItemAlignment: Grid.AlignHCenter
 
         Kirigami.Icon {
-            anchors.verticalCenter: parent.verticalCenter
-            width: tile.inner * 0.62; height: width
+            width: tile.inner * (tile.vertical ? 0.56 : 0.62); height: width
             source: tile.current ? tile.icon(tile.current.code) : ""
         }
         Column {
-            anchors.verticalCenter: parent.verticalCenter
+            width: tile.vertical ? Math.max(0, tile.width - tile.padding * 2) : undefined
             PlasmaComponents.Label {
+                width: tile.vertical ? parent.width : undefined
+                horizontalAlignment: tile.vertical ? Text.AlignHCenter : Text.AlignLeft
                 text: tile.current ? tile.current.temp + "°" : ""
-                font.pixelSize: tile.inner * 0.46
+                font.pixelSize: tile.inner * (tile.vertical ? 0.4 : 0.46)
                 font.weight: Font.Bold
                 font.features: { "tnum": 1 }
             }
             PlasmaComponents.Label {
+                width: tile.vertical ? parent.width : undefined
+                horizontalAlignment: tile.vertical ? Text.AlignHCenter : Text.AlignLeft
+                elide: Text.ElideRight
                 text: tile.current && tile.weatherSource ? tile.weatherSource.describe(tile.current.code) : ""
                 font.pixelSize: tile.small
                 opacity: 0.78
@@ -162,18 +175,21 @@ Item {
     }
 
     // Hourly: next six hours.
-    Row {
+    Grid {
         visible: tile.current !== null && tile.variant === "hourly"
         anchors.fill: parent
         anchors.margins: tile.padding
+        columns: tile.vertical ? 1 : 6
         spacing: 0
+        verticalItemAlignment: Grid.AlignVCenter
+        horizontalItemAlignment: Grid.AlignHCenter
 
         Repeater {
-            model: tile.hourly.slice(0, 6)
+            model: tile.hourly.slice(0, tile.vertical ? 4 : 6)
             Column {
                 required property var modelData
-                width: parent.width / 6
-                anchors.verticalCenter: parent.verticalCenter
+                width: tile.vertical ? parent.width : parent.width / 6
+                height: tile.vertical ? parent.height / 4 : undefined
                 spacing: tile.inner * 0.03
                 PlasmaComponents.Label {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -203,13 +219,13 @@ Item {
         visible: tile.variant === "sun" && tile.sunrise !== ""
         anchors.fill: parent
         anchors.margins: tile.padding
-        anchors.leftMargin: tile.padding * 1.3
-        anchors.rightMargin: tile.padding * 1.3
+        anchors.leftMargin: tile.vertical ? tile.padding : tile.padding * 1.3
+        anchors.rightMargin: tile.vertical ? tile.padding : tile.padding * 1.3
 
         Canvas {
             id: arc
             width: parent.width
-            height: parent.height * 0.5
+            height: parent.height * (tile.vertical ? 0.42 : 0.5)
             property real pos: tile.sunPos
             property color line: Qt.alpha(Kirigami.Theme.textColor, 0.25)
             property color sun: DockAccent.color
@@ -235,6 +251,7 @@ Item {
             }
         }
         PlasmaComponents.Label {
+            visible: !tile.vertical
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             text: "↑ " + tile.sunrise
@@ -242,11 +259,30 @@ Item {
             font.features: { "tnum": 1 }
         }
         PlasmaComponents.Label {
+            visible: !tile.vertical
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             text: "↓ " + tile.sunset
             font.pixelSize: tile.small
             font.features: { "tnum": 1 }
+        }
+        Column {
+            visible: tile.vertical
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            spacing: 2
+            PlasmaComponents.Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "↑ " + tile.sunrise
+                font.pixelSize: tile.small
+                font.features: { "tnum": 1 }
+            }
+            PlasmaComponents.Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "↓ " + tile.sunset
+                font.pixelSize: tile.small
+                font.features: { "tnum": 1 }
+            }
         }
     }
 }

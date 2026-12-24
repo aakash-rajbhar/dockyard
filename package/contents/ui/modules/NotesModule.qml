@@ -15,23 +15,26 @@ Tile {
     // How many notes there are; the badge shows when there is more than one.
     property int count: 1
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property var lines: text.split("\n").filter(l => l.trim() !== "")
     readonly property string title: lines.length > 0 ? lines[0] : i18n("Notes")
     readonly property string preview: lines.length > 1 ? lines.slice(1).join(" ") : i18n("Click to write")
 
-    implicitWidth: Math.round(height * 3.4)
+    implicitWidth: vertical ? 0 : Math.round(height * 3.4)
+    implicitHeight: vertical ? Math.round(width * 1.35) : 0
 
-    RowLayout {
+    GridLayout {
         anchors.fill: parent
         anchors.margins: tile.padding
-        spacing: Kirigami.Units.smallSpacing * 1.5
+        columns: tile.vertical ? 1 : 4
+        columnSpacing: tile.vertical ? 0 : Kirigami.Units.smallSpacing * 1.5
+        rowSpacing: tile.vertical ? Math.max(2, tile.padding * 0.5) : 0
 
         // Paper with a yellow header strip.
         Rectangle {
-            Layout.preferredWidth: tile.inner * 0.9
-            Layout.preferredHeight: tile.inner * 0.9
-            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: tile.inner * (tile.vertical ? 0.72 : 0.9)
+            Layout.preferredHeight: Layout.preferredWidth
+            Layout.alignment: tile.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             radius: width * 0.14
             color: Qt.alpha(Kirigami.Theme.textColor, 0.06)
             border.width: 1
@@ -43,6 +46,26 @@ Tile {
                 height: parent.height * 0.26
                 color: "#FFCC00"
             }
+
+            Rectangle {
+                visible: tile.vertical && tile.count > 1
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 2
+                width: Math.max(height, vBadge.implicitWidth + 4)
+                height: Math.max(10, parent.height * 0.36)
+                radius: height / 2
+                color: DockAccent.color
+
+                PlasmaComponents.Label {
+                    id: vBadge
+                    anchors.centerIn: parent
+                    text: tile.count
+                    color: "white"
+                    font.pixelSize: Math.max(6, parent.height * 0.65)
+                    font.weight: Font.DemiBold
+                }
+            }
         }
 
         ColumnLayout {
@@ -52,12 +75,14 @@ Tile {
 
             PlasmaComponents.Label {
                 Layout.fillWidth: true
+                horizontalAlignment: tile.vertical ? Text.AlignHCenter : Text.AlignLeft
                 text: tile.title
                 elide: Text.ElideRight
-                font.pixelSize: Math.max(9, tile.inner * 0.3)
+                font.pixelSize: Math.max(7, tile.inner * (tile.vertical ? 0.22 : 0.3))
                 font.weight: Font.DemiBold
             }
             PlasmaComponents.Label {
+                visible: !tile.vertical
                 Layout.fillWidth: true
                 text: tile.preview
                 wrapMode: Text.Wrap
@@ -69,7 +94,7 @@ Tile {
         }
 
         Rectangle {
-            visible: tile.count > 1
+            visible: !tile.vertical && tile.count > 1
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: Math.max(tile.inner * 0.34, badge.implicitWidth + tile.padding)
             implicitHeight: tile.inner * 0.34
@@ -87,6 +112,7 @@ Tile {
         }
 
         Kirigami.Icon {
+            visible: !tile.vertical
             Layout.preferredWidth: tile.inner * 0.3
             Layout.preferredHeight: tile.inner * 0.3
             Layout.alignment: Qt.AlignVCenter

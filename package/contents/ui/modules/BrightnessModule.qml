@@ -15,10 +15,11 @@ Tile {
     property real percent: 0
     property real max: 100
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property string bus: "qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl org.kde.Solid.PowerManagement.Actions.BrightnessControl."
 
-    implicitWidth: Math.round(height * 3.6)
+    implicitWidth: vertical ? 0 : Math.round(height * 3.6)
+    implicitHeight: vertical ? Math.round(width * 2.8) : 0
 
     ShellRunner {
         id: shell
@@ -29,7 +30,7 @@ Tile {
             if (p.length < 2 || !(p[1] > 0))
                 return;
             tile.max = p[1];
-            if (!slider.pressed)
+            if (!slider.pressed && !vSlider.pressed)
                 tile.percent = Math.round(p[0] / p[1] * 100);
         }
     }
@@ -46,10 +47,11 @@ Tile {
     Timer {
         id: apply
         interval: 80
-        onTriggered: shell.run(tile.bus + "setBrightness " + Math.round(slider.value / 100 * tile.max))
+        onTriggered: shell.run(tile.bus + "setBrightness " + Math.round((tile.vertical ? vSlider.value : slider.value) / 100 * tile.max))
     }
 
     ColumnLayout {
+        visible: !tile.vertical
         anchors.fill: parent
         anchors.margins: tile.padding
         anchors.leftMargin: tile.padding * 1.3
@@ -127,6 +129,79 @@ Tile {
                 border.width: 1
                 border.color: Qt.alpha("black", 0.15)
             }
+        }
+    }
+
+    ColumnLayout {
+        visible: tile.vertical
+        anchors.fill: parent
+        anchors.margins: tile.padding
+        spacing: Math.max(4, tile.inner * 0.12)
+
+        Kirigami.Icon {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: tile.inner * 0.42
+            Layout.preferredHeight: Layout.preferredWidth
+            source: "video-display-brightness-symbolic"
+            isMask: true
+            color: Kirigami.Theme.textColor
+        }
+
+        QQC2.Slider {
+            id: vSlider
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: true
+            Layout.preferredWidth: tile.inner * 0.36
+            orientation: Qt.Vertical
+            from: 1
+            to: 100
+            stepSize: 1
+            value: tile.percent
+            onMoved: {
+                tile.percent = value;
+                apply.restart();
+            }
+
+            background: Rectangle {
+                x: vSlider.leftPadding + vSlider.availableWidth / 2 - width / 2
+                y: vSlider.topPadding
+                width: vSlider.availableWidth
+                height: vSlider.availableHeight
+                radius: width / 2
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
+
+                Item {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: parent.height - (vSlider.handle.y - vSlider.topPadding + vSlider.handle.height / 2)
+                    clip: true
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: parent.height + parent.width
+                        radius: width / 2
+                        color: DockAccent.color
+                    }
+                }
+            }
+            handle: Rectangle {
+                x: vSlider.leftPadding + vSlider.availableWidth / 2 - width / 2
+                y: vSlider.topPadding + vSlider.visualPosition * (vSlider.availableHeight - height)
+                width: vSlider.availableWidth + 2
+                height: width
+                radius: width / 2
+                color: "white"
+                border.width: 1
+                border.color: Qt.alpha("black", 0.15)
+            }
+        }
+
+        PlasmaComponents.Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: Math.round(vSlider.value) + "%"
+            font.pixelSize: Math.max(7, tile.inner * 0.24)
+            font.features: { "tnum": 1 }
+            opacity: 0.78
         }
     }
 }

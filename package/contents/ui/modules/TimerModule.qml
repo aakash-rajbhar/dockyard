@@ -22,12 +22,13 @@ Tile {
     property real endAt: 0              // Date.now() value when the countdown ends
     property real clock: Date.now()     // refreshed by the tick timer
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real shownMs: running ? Math.max(0, endAt - clock) : leftMs
     // QML has no effectiveVisible, so walk the parents: hidden anywhere means no ticks.
     readonly property bool onScreen: tm.isOnScreen()
 
-    implicitWidth: layout.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : (layout.implicitWidth + padding * 2)
+    implicitHeight: vertical ? (layout.implicitHeight + padding * 2) : 0
 
     function isOnScreen() {
         let item = tm;
@@ -94,14 +95,17 @@ Tile {
         }
     }
 
-    RowLayout {
+    GridLayout {
         id: layout
         anchors.centerIn: parent
-        height: tm.inner
-        spacing: tm.inner * 0.22
+        width: tm.vertical ? tm.inner : undefined
+        height: tm.vertical ? undefined : tm.inner
+        columns: tm.vertical ? 1 : 3
+        columnSpacing: tm.vertical ? 0 : tm.inner * 0.22
+        rowSpacing: tm.vertical ? tm.inner * 0.16 : 0
 
         GridLayout {
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: tm.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             columns: 2
             rowSpacing: tm.inner * 0.08
             columnSpacing: tm.inner * 0.08
@@ -115,7 +119,7 @@ Tile {
                     required property int index
                     readonly property bool active: index === tm.presetIndex
 
-                    Layout.preferredWidth: tm.inner * 0.72
+                    Layout.preferredWidth: tm.inner * (tm.vertical ? 0.46 : 0.72)
                     Layout.preferredHeight: tm.inner * 0.42
                     scale: pressed ? 0.94 : 1
                     onClicked: tm.pick(index)
@@ -136,7 +140,7 @@ Tile {
                         text: pill.modelData + "m"
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
-                        font.pixelSize: tm.inner * 0.22
+                        font.pixelSize: Math.max(7, tm.inner * (tm.vertical ? 0.18 : 0.22))
                         font.weight: pill.active ? Font.Bold : Font.Medium
                         font.features: { "tnum": 1 }
                     }
@@ -145,9 +149,9 @@ Tile {
         }
 
         PlasmaComponents.Label {
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: tm.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             text: tm.mmss(tm.shownMs)
-            font.pixelSize: tm.inner * 0.5
+            font.pixelSize: Math.max(9, tm.inner * (tm.vertical ? 0.32 : 0.5))
             font.weight: Font.Bold
             font.features: { "tnum": 1 }
         }
@@ -156,7 +160,7 @@ Tile {
             id: playButton
             Layout.preferredWidth: tm.inner * 0.72
             Layout.preferredHeight: tm.inner * 0.72
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: tm.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             scale: pressed ? 0.94 : 1
             onClicked: tm.toggle()
 

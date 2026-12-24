@@ -20,7 +20,7 @@ Tile {
     property bool busy: false
     property real nowMs: Date.now()
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property string script: Qt.resolvedUrl("../../scripts/claude-usage.py").toString().replace("file://", "")
     readonly property string cmd: "timeout -k 2 20 python3 '" + script + "'"
     readonly property bool hasData: five !== null || week !== null
@@ -62,7 +62,9 @@ Tile {
         : i18n("Claude usage") + "\n" + i18n("5h resets in %1", resetIn(five) || "?")
           + "\n" + i18n("Week resets in %1", resetIn(week) || "?")
           + (ok ? "" : "\n" + problem(error))
-    implicitWidth: Math.round(height * 2.7)
+    implicitWidth: vertical ? 0 : Math.round(height * 2.7)
+    implicitHeight: vertical ? (vContent.implicitHeight + padding * 2) : 0
+    clip: true
 
     ShellRunner {
         id: shell
@@ -104,6 +106,7 @@ Tile {
     }
 
     RowLayout {
+        visible: !root.vertical
         anchors.fill: parent
         anchors.margins: root.padding
         anchors.rightMargin: root.padding * 1.4
@@ -160,6 +163,81 @@ Tile {
                     PlasmaComponents.Label {
                         text: modelData.b ? modelData.b.used + "%" : "–"
                         font.pixelSize: Math.max(7, root.inner * 0.2)
+                        font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                    }
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: vContent
+        visible: root.vertical
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: root.padding
+        anchors.rightMargin: root.padding
+        spacing: Math.max(4, root.inner * 0.16)
+
+        RingGauge {
+            Layout.preferredWidth: Math.max(0, root.inner)
+            Layout.preferredHeight: Math.max(0, root.inner)
+            Layout.alignment: Qt.AlignHCenter
+            value: root.five ? root.five.used : 0
+            text: root.five ? "" : "–"
+            suffix: "%"
+            label: "5h"
+            accent: root.five ? root.heat(root.five.used) : root.claude
+            opacity: root.ok ? 1 : 0.5
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Math.max(2, root.inner * 0.08)
+            opacity: root.ok ? 1 : 0.5
+
+            Repeater {
+                model: [
+                    { name: "5h", b: root.five },
+                    { name: "7d", b: root.week }
+                ]
+
+                ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    spacing: 2
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: Math.max(5, Math.round(root.inner * 0.18))
+                        Layout.preferredHeight: Math.max(18, Math.round(root.inner * 0.78))
+                        radius: width / 2
+                        color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: parent.height * Math.min(100, Math.max(0, modelData.b ? modelData.b.used : 0)) / 100
+                            radius: width / 2
+                            color: modelData.b ? root.heat(modelData.b.used) : root.claude
+                        }
+                    }
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: modelData.name
+                        opacity: 0.78
+                        font.pixelSize: Math.max(6, Math.round(root.inner * 0.18))
+                        font.weight: Font.DemiBold
+                    }
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: modelData.b ? modelData.b.used + "%" : "–"
+                        font.pixelSize: Math.max(6, Math.round(root.inner * 0.18))
                         font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }
                     }

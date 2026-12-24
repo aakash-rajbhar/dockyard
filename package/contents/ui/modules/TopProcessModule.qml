@@ -14,10 +14,11 @@ Tile {
     property string mode: "cpu"
     property var rows: []
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property bool isCpu: mode === "cpu"
 
-    implicitWidth: Math.round(height * 2.5)
+    implicitWidth: vertical ? 0 : Math.round(height * 2.5)
+    implicitHeight: vertical ? (col.implicitHeight + padding * 2) : 0
 
     ShellRunner {
         id: shell
@@ -45,14 +46,18 @@ Tile {
     }
 
     Column {
+        id: col
         anchors.fill: parent
         anchors.margins: tile.padding
-        anchors.leftMargin: tile.padding * 1.3
-        anchors.rightMargin: tile.padding * 1.3
-        spacing: tile.inner * 0.05
+        anchors.leftMargin: tile.vertical ? tile.padding : tile.padding * 1.3
+        anchors.rightMargin: tile.vertical ? tile.padding : tile.padding * 1.3
+        spacing: tile.inner * (tile.vertical ? 0.1 : 0.05)
 
         PlasmaComponents.Label {
-            text: tile.isCpu ? i18n("Top CPU") : i18n("Top RAM")
+            width: tile.vertical ? parent.width : undefined
+            horizontalAlignment: tile.vertical ? Text.AlignHCenter : Text.AlignLeft
+            elide: Text.ElideRight
+            text: tile.vertical ? (tile.isCpu ? "CPU" : "RAM") : (tile.isCpu ? i18n("Top CPU") : i18n("Top RAM"))
             opacity: 0.7
             font.pixelSize: Math.max(7, tile.inner * 0.2)
             font.weight: Font.DemiBold
@@ -64,9 +69,10 @@ Tile {
             Item {
                 required property var modelData
                 width: parent.width
-                height: tile.inner * 0.22
+                height: tile.vertical ? vProcCol.implicitHeight : tile.inner * 0.22
 
                 PlasmaComponents.Label {
+                    visible: !tile.vertical
                     anchors.left: parent.left
                     anchors.right: pct.left
                     anchors.rightMargin: 4
@@ -77,6 +83,7 @@ Tile {
                 }
                 PlasmaComponents.Label {
                     id: pct
+                    visible: !tile.vertical
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.round(parent.modelData.value) + "%"
@@ -84,6 +91,30 @@ Tile {
                     font.pixelSize: Math.max(7, tile.inner * 0.2)
                     font.weight: Font.DemiBold
                     font.features: { "tnum": 1 }
+                }
+
+                Column {
+                    id: vProcCol
+                    visible: tile.vertical
+                    width: parent.width
+                    spacing: 0
+
+                    PlasmaComponents.Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        text: modelData.name
+                        font.pixelSize: Math.max(7, tile.inner * 0.19)
+                    }
+                    PlasmaComponents.Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: Math.round(modelData.value) + "%"
+                        color: modelData.value >= 50 ? "#FF453A" : DockAccent.color
+                        font.pixelSize: Math.max(7, tile.inner * 0.2)
+                        font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                    }
                 }
             }
         }

@@ -7,9 +7,10 @@ import "../components"
 Tile {
     id: start
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
-    implicitWidth: height
+    implicitWidth: vertical ? 0 : height
+    implicitHeight: vertical ? width : 0
 
     Kirigami.Icon {
         anchors.centerIn: parent

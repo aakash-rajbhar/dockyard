@@ -19,14 +19,15 @@ Tile {
     // The two rows on the tile: open items first, done ones only fill what is left.
     property var shown: []
 
-    readonly property real inner: height - padding * 2
-    // Header and two rows share the tile's inner height, so nothing runs past the bottom.
+    readonly property real inner: crossSize - padding * 2
+    // Header and two rows share the tile's inner thickness, so nothing runs past the bottom.
     readonly property real headerH: inner * 0.36
     readonly property real rowH: inner * 0.3
 
     signal jsonEdited(string json)
 
-    implicitWidth: Math.min(Kirigami.Units.gridUnit * 9, content.implicitWidth) + padding * 2
+    implicitWidth: vertical ? 0 : (Math.min(Kirigami.Units.gridUnit * 9, content.implicitWidth) + padding * 2)
+    implicitHeight: vertical ? Math.max(width, content.implicitHeight + padding * 2) : 0
     clip: true
 
     ListModel {
@@ -124,8 +125,9 @@ Tile {
             Layout.fillWidth: true
             Layout.preferredHeight: todos.headerH
             Layout.maximumHeight: todos.headerH
+            horizontalAlignment: todos.vertical ? Text.AlignHCenter : Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
-            text: todos.openCount + " left"
+            text: todos.vertical ? todos.openCount : (todos.openCount + " left")
             font.pixelSize: Math.max(8, Math.round(todos.headerH * 0.8))
             font.weight: Font.Bold
             font.features: { "tnum": 1 }
@@ -144,7 +146,7 @@ Tile {
                 Layout.preferredHeight: todos.rowH
                 Layout.maximumHeight: todos.rowH
                 opacity: done ? 0.5 : 1
-                spacing: todos.padding * 0.5
+                spacing: todos.padding * 0.4
 
                 Rectangle {
                     Layout.preferredWidth: todos.rowH * 0.7
@@ -164,7 +166,7 @@ Tile {
                     Layout.fillHeight: true
                     verticalAlignment: Text.AlignVCenter
                     text: row.modelData.text
-                    font.pixelSize: Math.max(8, Math.round(todos.rowH * 0.78))
+                    font.pixelSize: Math.max(7, Math.round(todos.rowH * (todos.vertical ? 0.68 : 0.78)))
                     font.strikeout: row.done
                     elide: Text.ElideRight
                 }

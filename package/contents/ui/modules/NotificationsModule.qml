@@ -45,8 +45,20 @@ Tile {
         id: openLater
         interval: 80
         onTriggered: {
-            menu.placement = Plasmoid.location === PlasmaCore.Types.TopEdge
-                ? PlasmaExtras.Menu.BottomPosedLeftAlignedPopup : PlasmaExtras.Menu.TopPosedLeftAlignedPopup;
+            switch (Plasmoid.location) {
+            case PlasmaCore.Types.TopEdge:
+                menu.placement = PlasmaExtras.Menu.BottomPosedLeftAlignedPopup;
+                break;
+            case PlasmaCore.Types.LeftEdge:
+                menu.placement = PlasmaExtras.Menu.RightPosedTopAlignedPopup;
+                break;
+            case PlasmaCore.Types.RightEdge:
+                menu.placement = PlasmaExtras.Menu.LeftPosedTopAlignedPopup;
+                break;
+            default:
+                menu.placement = PlasmaExtras.Menu.TopPosedLeftAlignedPopup;
+                break;
+            }
             menu.openRelative();
         }
     }
@@ -100,9 +112,10 @@ Tile {
         }
     }
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
-    implicitWidth: height
+    implicitWidth: vertical ? 0 : height
+    implicitHeight: vertical ? width : 0
 
     Kirigami.Icon {
         anchors.centerIn: parent

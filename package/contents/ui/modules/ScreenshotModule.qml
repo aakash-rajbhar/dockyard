@@ -10,23 +10,27 @@ import "../components"
 Tile {
     id: tile
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property var actions: [
         { icon: "window", flag: "-a", color: "#0A84FF", tip: i18n("Active window") },
         { icon: "transform-crop", flag: "-r", color: "#30D158", tip: i18n("Region") },
         { icon: "view-fullscreen", flag: "-f", color: "#BF5AF2", tip: i18n("Full screen") }
     ]
 
-    implicitWidth: row.implicitWidth + padding * 2
+    implicitWidth: vertical ? 0 : row.implicitWidth + padding * 2
+    implicitHeight: vertical ? row.implicitHeight + padding * 2 : 0
 
     ShellRunner {
         id: shell
     }
 
-    RowLayout {
+    GridLayout {
         id: row
         anchors.centerIn: parent
-        spacing: tile.inner * 0.16
+        columns: tile.vertical ? 1 : -1
+        rows: tile.vertical ? -1 : 1
+        columnSpacing: tile.vertical ? 0 : tile.inner * 0.16
+        rowSpacing: tile.vertical ? tile.inner * 0.16 : 0
 
         Repeater {
             model: tile.actions

@@ -18,7 +18,7 @@ Tile {
     readonly property bool planeOn: planeWorkspace.trim() !== "" && planeKey.trim() !== ""
     readonly property bool configured: source.trim() !== "" || planeOn
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property string script: Qt.resolvedUrl("../../scripts/next-event.py").toString().replace("file://", "")
 
     property bool ok: false
@@ -57,7 +57,8 @@ Tile {
         return (allDay ? day + i18n("All day") : day + Qt.formatTime(start, Qt.locale().timeFormat(Locale.ShortFormat))) + " · " + when;
     }
 
-    implicitWidth: Math.round(height * 4.1)
+    implicitWidth: vertical ? 0 : Math.round(height * 4.1)
+    implicitHeight: vertical ? (vCol.implicitHeight + padding * 2) : 0
 
     ShellRunner {
         id: shell
@@ -101,6 +102,7 @@ Tile {
     }
 
     Row {
+        visible: !tile.vertical
         anchors.fill: parent
         anchors.margins: tile.padding
         spacing: tile.inner * 0.2
@@ -165,6 +167,63 @@ Tile {
                 font.pixelSize: Math.max(8, tile.inner * 0.23)
                 font.features: { "tnum": 1 }
             }
+        }
+    }
+
+    Column {
+        id: vCol
+        visible: tile.vertical
+        anchors.fill: parent
+        anchors.margins: tile.padding
+        spacing: Math.max(3, tile.inner * 0.14)
+
+        Rectangle {
+            width: tile.inner
+            height: tile.inner
+            radius: tile.inner * 0.26
+            color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.55)
+            border.width: 1
+            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.12)
+
+            Column {
+                anchors.centerIn: parent
+                spacing: -tile.inner * 0.02
+
+                PlasmaComponents.Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: Qt.locale().dayName(tile.now.getDay(), Locale.ShortFormat).toUpperCase()
+                    color: "#FF3B30"
+                    font.pixelSize: Math.max(7, tile.inner * 0.2)
+                    font.weight: Font.DemiBold
+                }
+                PlasmaComponents.Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: tile.now.getDate()
+                    font.pixelSize: Math.max(10, tile.inner * 0.5)
+                    font.weight: Font.Bold
+                    font.features: { "tnum": 1 }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: tile.hasEvent
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: tile.inner * 0.45
+            height: Math.max(2, tile.inner * 0.06)
+            radius: height / 2
+            color: tile.kind === "plane" ? "#3F76FF" : "#FF9F0A"
+        }
+
+        PlasmaComponents.Label {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: tile.headline
+            elide: Text.ElideRight
+            maximumLineCount: 2
+            wrapMode: Text.Wrap
+            font.weight: Font.Bold
+            font.pixelSize: Math.max(7, tile.inner * 0.2)
         }
     }
 }

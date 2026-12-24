@@ -143,6 +143,8 @@ PlasmoidItem {
         && mediaPlayer.playbackStatus === Mpris.PlaybackStatus.Paused && mediaPlayer.track !== ""
     // On the desktop there is no panel, so the widget draws its own dock bar.
     readonly property bool onDesktop: Plasmoid.formFactor === PlasmaCore.Types.Planar
+    // True when docked on a left or right vertical panel.
+    readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
 
     // Always show the tile row; the detail view opens as a popup.
     preferredRepresentation: compactRepresentation
@@ -522,6 +524,7 @@ PlasmoidItem {
     function updateIslands() {
         if (!tileRow)
             return;
+        const vert = isVertical;
         // row.children is a QML list, not an array: copy it before filtering.
         const byName = {};
         const tiles = [];
@@ -536,10 +539,12 @@ PlasmoidItem {
         for (const c of tiles) {
             c.Layout.leftMargin = 0;
             c.Layout.rightMargin = 0;
+            c.Layout.topMargin = 0;
+            c.Layout.bottomMargin = 0;
         }
         // A separator shows only between two visible tiles; extra ones next to it collapse.
         const toks = layoutOrder;
-        const vis = toks.map(k => isSep(k) ? null : !!(byName[k] && byName[k].visible && byName[k].width > 0));
+        const vis = toks.map(k => isSep(k) ? null : !!(byName[k] && byName[k].visible && (vert ? byName[k].height : byName[k].width) > 0));
         let seen = false;
         const shownSeps = {};
         toks.forEach((k, i) => {
@@ -560,7 +565,8 @@ PlasmoidItem {
             islandRects = [];
             return;
         }
-        const shown = tiles.filter(c => c.visible && c.width > 0).sort((a, b) => a.x - b.x);
+        const shown = tiles.filter(c => c.visible && (vert ? c.height : c.width) > 0)
+            .sort((a, b) => vert ? (a.y - b.y) : (a.x - b.x));
         const groups = [];
         for (const c of shown) {
             const g = pillOf(c.objectName);
@@ -569,14 +575,25 @@ PlasmoidItem {
             groups[groups.length - 1].items.push(c);
         }
         if (groups.length > 0) {
-            groups[0].items[0].Layout.leftMargin = islandPad;
-            const lg = groups[groups.length - 1].items;
-            lg[lg.length - 1].Layout.rightMargin = islandPad;
+            if (vert) {
+                groups[0].items[0].Layout.topMargin = islandPad;
+                const lg = groups[groups.length - 1].items;
+                lg[lg.length - 1].Layout.bottomMargin = islandPad;
+            } else {
+                groups[0].items[0].Layout.leftMargin = islandPad;
+                const lg = groups[groups.length - 1].items;
+                lg[lg.length - 1].Layout.rightMargin = islandPad;
+            }
         }
         islandRects = groups.map(grp => {
+            if (vert) {
+                const y0 = Math.min(...grp.items.map(c => c.y));
+                const y1 = Math.max(...grp.items.map(c => c.y + c.height));
+                return { x: 0, y: y0 - islandPad, w: 0, h: y1 - y0 + islandPad * 2 };
+            }
             const x0 = Math.min(...grp.items.map(c => c.x));
             const x1 = Math.max(...grp.items.map(c => c.x + c.width));
-            return { x: x0 - islandPad, w: x1 - x0 + islandPad * 2 };
+            return { x: x0 - islandPad, y: 0, w: x1 - x0 + islandPad * 2, h: 0 };
         });
     }
     Timer {
@@ -585,6 +602,7 @@ PlasmoidItem {
         onTriggered: root.updateIslands()
     }
     onIslandsChanged: islandTimer.restart()
+    onIsVerticalChanged: islandTimer.restart()
     onOrderChanged: islandTimer.restart()
     onLayoutOrderChanged: islandTimer.restart()
     Connections {
@@ -905,7 +923,7 @@ PlasmoidItem {
         for (let i = 0; i < tileRow.children.length; ++i) {
             const c = tileRow.children[i];
             if (c.objectName === key)
-                return c.visible && c.width > 0;
+                return c.visible && (isVertical ? c.height : c.width) > 0;
         }
         return false;
     }
@@ -1168,38 +1186,42 @@ PlasmoidItem {
         // Bar padding around the tiles: none inside a panel (it has its own), roomier on the desktop.
         readonly property real inset: root.onDesktop ? Kirigami.Units.smallSpacing * 1.5 : 0
 
-        // Preferred is the full row; the minimum is small so a crowded dock
-        // scrolls sideways instead of overflowing the panel.
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 6
-        Layout.preferredWidth: row.implicitWidth + (root.onDesktop ? inset * 2 : 0)
-        Layout.minimumHeight: root.onDesktop ? Kirigami.Units.gridUnit * 3 : -1
+        // Preferred is the full row/column; the minimum is small so a crowded dock
+        // scrolls instead of overflowing the panel.
+        Layout.minimumWidth: root.isVertical ? (root.onDesktop ? Kirigami.Units.gridUnit * 3 : -1) : Kirigami.Units.gridUnit * 6
+        Layout.preferredWidth: root.isVertical ? -1 : row.implicitWidth + (root.onDesktop ? inset * 2 : 0)
+        Layout.minimumHeight: root.isVertical ? Kirigami.Units.gridUnit * 6 : (root.onDesktop ? Kirigami.Units.gridUnit * 3 : -1)
+        Layout.preferredHeight: root.isVertical ? row.implicitHeight + (root.onDesktop ? inset * 2 : 0) : -1
 
         // On the desktop the bar keeps a fixed dock height, centered in the
         // widget's area, instead of stretching tiles to the whole widget.
         Item {
             id: bar
             anchors.centerIn: parent
-            // Never wider than the widget, or the overflow is clipped instead of scrollable.
-            width: root.onDesktop ? Math.min(row.implicitWidth + dock.inset * 2, dock.width) : parent.width
-            height: root.onDesktop ? Kirigami.Units.gridUnit * 3 : parent.height
+            // Never wider/taller than the widget, or the overflow is clipped instead of scrollable.
+            width: root.onDesktop && !root.isVertical ? Math.min(row.implicitWidth + dock.inset * 2, dock.width) : parent.width
+            height: root.onDesktop && root.isVertical ? Math.min(row.implicitHeight + dock.inset * 2, dock.height)
+                : (root.onDesktop ? Kirigami.Units.gridUnit * 3 : parent.height)
 
             // Glass bar (docs/STYLE.md, "Glass material"). Panels draw their own.
             Rectangle {
                 visible: root.onDesktop && !root.islands
                 anchors.fill: parent
-                // Concentric: tile radius (24% of tile height) plus the padding around the tiles.
-                radius: (height - dock.inset * 2) * 0.24 + dock.inset
+                // Concentric: tile radius (24% of tile thickness) plus the padding around the tiles.
+                radius: ((root.isVertical ? width : height) - dock.inset * 2) * 0.24 + dock.inset
                 color: root.glassFill
                 border.width: 1
                 border.color: root.glassEdge
             }
         }
 
-        // The dock scrolls sideways when it is wider than its space: wheel or
+        // The dock scrolls when it is longer than its space: wheel or
         // touchpad anywhere on it, or the edge buttons.
         // Touchpad pixel deltas are small; scale them so a short swipe moves the dock.
         readonly property real touchGain: 4
-        readonly property bool scrollable: scroller.contentWidth > scroller.width + 1
+        readonly property bool scrollable: root.isVertical
+            ? scroller.contentHeight > scroller.height + 1
+            : scroller.contentWidth > scroller.width + 1
 
         WheelHandler {
             target: null
@@ -1216,7 +1238,7 @@ PlasmoidItem {
         // no vertical delta, so a sideways touchpad swipe needs its own handler.
         WheelHandler {
             target: null
-            enabled: dock.scrollable
+            enabled: dock.scrollable && !root.isVertical
             orientation: Qt.Horizontal
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: event => {
@@ -1229,15 +1251,16 @@ PlasmoidItem {
         Flickable {
             id: scroller
             anchors.fill: bar
-            anchors.margins: root.onDesktop ? dock.inset : 0
-            anchors.topMargin: root.islands ? 0 : dock.inset
-            anchors.bottomMargin: root.islands ? 0 : dock.inset
-            clip: contentWidth > width
+            anchors.leftMargin: root.isVertical ? (root.islands ? 0 : dock.inset) : (root.onDesktop ? dock.inset : 0)
+            anchors.rightMargin: root.isVertical ? (root.islands ? 0 : dock.inset) : (root.onDesktop ? dock.inset : 0)
+            anchors.topMargin: root.isVertical ? (root.onDesktop ? dock.inset : 0) : (root.islands ? 0 : dock.inset)
+            anchors.bottomMargin: root.isVertical ? (root.onDesktop ? dock.inset : 0) : (root.islands ? 0 : dock.inset)
+            clip: root.isVertical ? contentHeight > height : contentWidth > width
             interactive: false // dragging a tile reorders; the wheel scrolls
-            // In islands a too-wide dock shrinks to fit (row.fit) before it resorts to scrolling.
-            contentWidth: row.implicitWidth * row.fit
-            contentHeight: height
-            flickableDirection: Flickable.HorizontalFlick
+            // In islands a too-long dock shrinks to fit (row.fit) before it resorts to scrolling.
+            contentWidth: root.isVertical ? width : row.implicitWidth * row.fit
+            contentHeight: root.isVertical ? row.implicitHeight * row.fit : height
+            flickableDirection: root.isVertical ? Flickable.VerticalFlick : Flickable.HorizontalFlick
             boundsBehavior: Flickable.StopAtBounds
 
             // Smooth glide for wheel steps and the edge buttons.
@@ -1245,26 +1268,35 @@ PlasmoidItem {
                 enabled: !scroller.dragging && !scroller.flicking
                 NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
             }
+            Behavior on contentY {
+                enabled: !scroller.dragging && !scroller.flicking
+                NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
+            }
 
             function scrollBy(d) {
-                contentX = Math.max(0, Math.min(contentWidth - width, contentX + d));
+                if (root.isVertical)
+                    contentY = Math.max(0, Math.min(Math.max(0, contentHeight - height), contentY + d));
+                else
+                    contentX = Math.max(0, Math.min(Math.max(0, contentWidth - width), contentX + d));
             }
 
             // Island pills, behind the tiles. Positions come from updateIslands().
             Item {
                 z: -1
-                height: scroller.height / row.fit
+                width: root.isVertical ? scroller.width / row.fit : 0
+                height: root.isVertical ? 0 : scroller.height / row.fit
                 scale: row.fit
                 transformOrigin: Item.TopLeft
                 Repeater {
                     model: root.islandRects
                     delegate: Rectangle {
                         required property var modelData
-                        x: modelData.x
-                        width: modelData.w
-                        height: parent.height
-                                // Concentric: tile radius (24% of tile height) plus the 8px pill padding.
-                        radius: (height - 16) * 0.24 + 8
+                        x: root.isVertical ? 0 : modelData.x
+                        y: root.isVertical ? modelData.y : 0
+                        width: root.isVertical ? parent.width : modelData.w
+                        height: root.isVertical ? modelData.h : parent.height
+                        // Concentric: tile radius (24% of tile thickness) plus the 8px pill padding.
+                        radius: ((root.isVertical ? width : height) - 16) * 0.24 + 8
                         color: root.glassFill
                         border.width: 1
                         border.color: root.glassEdge
@@ -1272,7 +1304,13 @@ PlasmoidItem {
                         Behavior on x {
                             NumberAnimation { duration: Motion.ms(Motion.snapMs, Kirigami.Units.longDuration); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.snap }
                         }
+                        Behavior on y {
+                            NumberAnimation { duration: Motion.ms(Motion.snapMs, Kirigami.Units.longDuration); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.snap }
+                        }
                         Behavior on width {
+                            NumberAnimation { duration: Motion.ms(Motion.snapMs, Kirigami.Units.longDuration); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.snap }
+                        }
+                        Behavior on height {
                             NumberAnimation { duration: Motion.ms(Motion.snapMs, Kirigami.Units.longDuration); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.snap }
                         }
                     }
@@ -1284,17 +1322,26 @@ PlasmoidItem {
                 Component.onCompleted: root.tileRow = row
                 onImplicitWidthChanged: islandTimer.restart()
                 onWidthChanged: islandTimer.restart()
-                rows: 1
-                columnSpacing: root.islands ? Kirigami.Units.smallSpacing * 1.5 : Kirigami.Units.smallSpacing
-                rowSpacing: 0
-                readonly property real fit: root.islands && implicitWidth > 0 && scroller.width > 0
-                    ? Math.max(0.7, Math.min(1, scroller.width / implicitWidth)) : 1
+                onImplicitHeightChanged: islandTimer.restart()
+                onHeightChanged: islandTimer.restart()
+                rows: root.isVertical ? -1 : 1
+                columns: root.isVertical ? 1 : -1
+                columnSpacing: root.isVertical ? 0 : (root.islands ? Kirigami.Units.smallSpacing * 1.5 : Kirigami.Units.smallSpacing)
+                rowSpacing: root.isVertical ? (root.islands ? Kirigami.Units.smallSpacing * 1.5 : Kirigami.Units.smallSpacing) : 0
+                readonly property real fit: {
+                    if (!root.islands)
+                        return 1;
+                    if (root.isVertical)
+                        return implicitHeight > 0 && scroller.height > 0 ? Math.max(0.7, Math.min(1, scroller.height / implicitHeight)) : 1;
+                    return implicitWidth > 0 && scroller.width > 0 ? Math.max(0.7, Math.min(1, scroller.width / implicitWidth)) : 1;
+                }
                 scale: fit
                 transformOrigin: Item.TopLeft
-                width: Math.max(implicitWidth, scroller.width / fit)
-                // In islands the tiles sit 8px inside each pill, top and bottom; the pills stay full height.
-                y: root.islands ? 8 * fit : 0
-                height: root.islands ? scroller.height / fit - 16 : scroller.height
+                // In islands the tiles sit 8px inside each pill along the cross axis; the pills stay full thickness.
+                x: root.isVertical && root.islands ? 8 * fit : 0
+                y: !root.isVertical && root.islands ? 8 * fit : 0
+                width: root.isVertical ? (root.islands ? scroller.width / fit - 16 : scroller.width) : Math.max(implicitWidth, scroller.width / fit)
+                height: root.isVertical ? Math.max(implicitHeight, scroller.height / fit) : (root.islands ? scroller.height / fit - 16 : scroller.height)
 
                 // Separators: pill gaps in islands, thin dividers in the bar. Drag to move,
                 // right-click to remove.
@@ -1307,18 +1354,23 @@ PlasmoidItem {
                         property bool shown: false
                         objectName: key
                         visible: shown
-                        Layout.column: root.colOf(key)
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: root.islands
+                        Layout.row: root.isVertical ? root.colOf(key) : 0
+                        Layout.column: root.isVertical ? 0 : root.colOf(key)
+                        Layout.fillWidth: root.isVertical
+                        Layout.fillHeight: !root.isVertical
+                        Layout.preferredWidth: root.isVertical ? -1 : (root.islands
                             ? Math.max(Kirigami.Units.smallSpacing, root.islandGap + root.islandPad * 2 - row.columnSpacing * 2)
-                            : Kirigami.Units.smallSpacing * 2
+                            : Kirigami.Units.smallSpacing * 2)
+                        Layout.preferredHeight: root.isVertical ? (root.islands
+                            ? Math.max(Kirigami.Units.smallSpacing, root.islandGap + root.islandPad * 2 - row.rowSpacing * 2)
+                            : Kirigami.Units.smallSpacing * 2) : -1
 
                         // Divider line in the bar; in islands only a faint grip on hover or drag.
                         Rectangle {
                             anchors.centerIn: parent
-                            width: root.islands ? 3 : 1
-                            height: parent.height * (root.islands ? 0.4 : 0.55)
-                            radius: width / 2
+                            width: root.isVertical ? parent.width * (root.islands ? 0.4 : 0.55) : (root.islands ? 3 : 1)
+                            height: root.isVertical ? (root.islands ? 3 : 1) : parent.height * (root.islands ? 0.4 : 0.55)
+                            radius: (root.isVertical ? height : width) / 2
                             color: Qt.alpha(Kirigami.Theme.textColor, root.islands ? 0.35 : 0.2)
                             opacity: root.islands ? (sepHover.hovered || sep.opacity < 1 ? 1 : 0) : 1
                             Behavior on opacity {
@@ -1339,8 +1391,11 @@ PlasmoidItem {
                     id: startModule
                     objectName: "start"
                     hoverName: i18n("Start")
-                    Layout.column: root.colOf("start")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("start") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("start")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showStart
                     Component.onCompleted: root.startTile = startModule
                     onClicked: src => root.togglePopup(root.startMode, src)
@@ -1348,8 +1403,11 @@ PlasmoidItem {
                 Modules.StatsModule {
                     objectName: "stats"
                     hoverName: i18n("System Stats")
-                    Layout.column: root.colOf("stats")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("stats") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("stats")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showStats
                     cpu: root.statsCpu
                     mem: root.statsMem
@@ -1360,8 +1418,11 @@ PlasmoidItem {
                 Modules.MediaModule {
                     objectName: "media"
                     hoverName: i18n("Now Playing")
-                    Layout.column: root.colOf("media")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("media") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("media")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showMedia
                     player: root.mediaPlayer
                     playing: root.mediaPlaying
@@ -1380,11 +1441,13 @@ PlasmoidItem {
                 }
                 Modules.AppsModule {
                     objectName: "apps"
-                    Layout.column: root.colOf("apps")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("apps") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("apps")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showApps
                     tasks: tasksLoader.item
-                    onSideScroll: dx => { if (dock.scrollable) scroller.scrollBy(-dx); }
                     magnify: root.cfg.appMagnify
                     collapsed: root.cfg.appsCollapsed
                     onCollapseToggled: value => Plasmoid.configuration.appsCollapsed = value
@@ -1423,8 +1486,11 @@ PlasmoidItem {
                 Modules.WeatherModule {
                     objectName: "weather"
                     hoverName: i18n("Weather")
-                    Layout.column: root.colOf("weather")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("weather") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("weather")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showWeather
                     weatherSource: sharedWeather
                     style: root.cfg.weatherStyle
@@ -1439,45 +1505,63 @@ PlasmoidItem {
                 Modules.BrightnessModule {
                     objectName: "brightness"
                     hoverName: i18n("Brightness")
-                    Layout.column: root.colOf("brightness")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("brightness") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("brightness")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showBrightness
                     active: root.cfg.showBrightness
                 }
                 Modules.RecentOpenedModule {
                     objectName: "recentopened"
                     hoverName: i18n("Recently opened")
-                    Layout.column: root.colOf("recentopened")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("recentopened") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("recentopened")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showRecentOpened
                     active: root.cfg.showRecentOpened
                 }
                 Modules.PomodoroModule {
                     objectName: "pomodoro"
                     hoverName: i18n("Pomodoro")
-                    Layout.column: root.colOf("pomodoro")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("pomodoro") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("pomodoro")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showPomodoro
                 }
                 Modules.TimerModule {
                     objectName: "timer"
                     hoverName: i18n("Timer")
-                    Layout.column: root.colOf("timer")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("timer") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("timer")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showTimer
                 }
                 Modules.StopwatchModule {
                     objectName: "stopwatch"
                     hoverName: i18n("Stopwatch")
-                    Layout.column: root.colOf("stopwatch")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("stopwatch") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("stopwatch")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showStopwatch
                 }
                 Modules.WorldClocksModule {
                     objectName: "worldclocks"
                     hoverName: i18n("World Clocks")
-                    Layout.column: root.colOf("worldclocks")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("worldclocks") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("worldclocks")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showWorldClocks
                     zones: root.cfg.worldZones.split(",").map(z => z.trim()).filter(z => z !== "")
                     now: root.now
@@ -1486,8 +1570,11 @@ PlasmoidItem {
                 Modules.TodosModule {
                     objectName: "todos"
                     hoverName: i18n("Todos")
-                    Layout.column: root.colOf("todos")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("todos") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("todos")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showTodos
                     json: root.cfg.todosJson
                     onJsonEdited: json => Plasmoid.configuration.todosJson = json
@@ -1496,8 +1583,11 @@ PlasmoidItem {
                 Modules.TemperatureModule {
                     objectName: "temperature"
                     hoverName: i18n("Temperature")
-                    Layout.column: root.colOf("temperature")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("temperature") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("temperature")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showTemperature
                     temp: tempSensor.value ?? 0
                     cpu: cpuSensor.value ?? 0
@@ -1507,8 +1597,11 @@ PlasmoidItem {
                 Modules.NetworkModule {
                     objectName: "network"
                     hoverName: i18n("Network")
-                    Layout.column: root.colOf("network")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("network") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("network")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showNetwork
                     down: netDownSensor.value ?? 0
                     up: netUpSensor.value ?? 0
@@ -1517,8 +1610,11 @@ PlasmoidItem {
                 Modules.StorageModule {
                     objectName: "storage"
                     hoverName: i18n("Storage")
-                    Layout.column: root.colOf("storage")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("storage") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("storage")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showStorage
                     used: diskUsedSensor.value ?? 0
                     total: diskTotalSensor.value ?? 0
@@ -1526,8 +1622,11 @@ PlasmoidItem {
                 }
                 Modules.ClaudeUsageModule {
                     objectName: "claudeusage"
-                    Layout.column: root.colOf("claudeusage")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("claudeusage") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("claudeusage")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showClaudeUsage
                     active: root.cfg.showClaudeUsage
                     onClicked: refresh(true)
@@ -1535,8 +1634,11 @@ PlasmoidItem {
                 Modules.ScriptModule {
                     id: scriptTile
                     objectName: "script"
-                    Layout.column: root.colOf("script")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("script") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("script")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showScript
                     active: root.cfg.showScript
                     command: root.cfg.scriptCommand
@@ -1550,8 +1652,11 @@ PlasmoidItem {
                 Modules.QuickTogglesModule {
                     objectName: "quicktoggles"
                     hoverName: i18n("Quick Toggles")
-                    Layout.column: root.colOf("quicktoggles")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("quicktoggles") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("quicktoggles")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showToggles
                     items: togglesLoader.item ? togglesLoader.item.items : []
                     source: togglesLoader.item
@@ -1562,16 +1667,22 @@ PlasmoidItem {
                 }
                 Modules.TrayModule {
                     objectName: "tray"
-                    Layout.column: root.colOf("tray")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("tray") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("tray")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showTray
                     active: root.cfg.showTray
                 }
                 Modules.VolumeModule {
                     objectName: "volume"
                     hoverName: i18n("Volume")
-                    Layout.column: root.colOf("volume")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("volume") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("volume")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showVolume
                     active: root.cfg.showVolume
                     // Taps off the slider open the audio popup; the slider keeps its own taps.
@@ -1580,8 +1691,11 @@ PlasmoidItem {
                 Modules.ClipboardModule {
                     objectName: "clipboard"
                     hoverName: i18n("Clipboard")
-                    Layout.column: root.colOf("clipboard")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("clipboard") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("clipboard")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     // Hidden when Klipper's module is missing, so the tile never shows empty.
                     visible: root.cfg.showClipboard && root.clipboardHistory !== null
                     count: root.clipboardHistory ? root.clipboardHistory.sourceCount : 0
@@ -1590,8 +1704,11 @@ PlasmoidItem {
                 Modules.JobsModule {
                     objectName: "jobs"
                     hoverName: i18n("Jobs")
-                    Layout.column: root.colOf("jobs")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("jobs") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("jobs")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     // Takes room while a job runs, and for a few seconds after, so it can be clicked.
                     visible: root.cfg.showJobs && notificationService.jobCount > 0
                     count: notificationService.activeJobCount
@@ -1617,8 +1734,11 @@ PlasmoidItem {
                 Modules.NotificationsModule {
                     objectName: "notifications"
                     hoverName: i18n("Notifications")
-                    Layout.column: root.colOf("notifications")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("notifications") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("notifications")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showNotifications
                     unread: notificationService.unreadCount
                     doNotDisturb: notificationService.inhibited
@@ -1629,16 +1749,22 @@ PlasmoidItem {
                 Modules.RecycleBinModule {
                     objectName: "recyclebin"
                     hoverName: i18n("Recycle Bin")
-                    Layout.column: root.colOf("recyclebin")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("recyclebin") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("recyclebin")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showRecycleBin
                     active: root.cfg.showRecycleBin
                 }
                 Modules.TopProcessModule {
                     objectName: "topprocs"
                     hoverName: i18n("Top processes")
-                    Layout.column: root.colOf("topprocs")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("topprocs") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("topprocs")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showTopProcs
                     active: root.cfg.showTopProcs
                     mode: root.cfg.topMode
@@ -1647,31 +1773,43 @@ PlasmoidItem {
                 Modules.MicrophoneModule {
                     objectName: "microphone"
                     hoverName: i18n("Microphone")
-                    Layout.column: root.colOf("microphone")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("microphone") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("microphone")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showMicrophone
                     active: root.cfg.showMicrophone
                 }
                 Modules.LanguageModule {
                     objectName: "language"
                     hoverName: i18n("Keyboard layout")
-                    Layout.column: root.colOf("language")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("language") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("language")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showLanguage
                     active: root.cfg.showLanguage
                 }
                 Modules.ShowDesktopModule {
                     objectName: "showdesktop"
                     hoverName: i18n("Show Desktop")
-                    Layout.column: root.colOf("showdesktop")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("showdesktop") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("showdesktop")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showShowDesktop
                 }
                 Modules.DndModule {
                     objectName: "dnd"
                     hoverName: i18n("Do Not Disturb")
-                    Layout.column: root.colOf("dnd")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("dnd") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("dnd")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showDnd
                     doNotDisturb: notificationService.inhibited
                     service: notificationService
@@ -1679,15 +1817,21 @@ PlasmoidItem {
                 Modules.ScreenshotModule {
                     objectName: "screenshot"
                     hoverName: i18n("Screenshot Capture")
-                    Layout.column: root.colOf("screenshot")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("screenshot") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("screenshot")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showScreenshot
                 }
                 Modules.NotesModule {
                     objectName: "notes"
                     hoverName: i18n("Notes")
-                    Layout.column: root.colOf("notes")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("notes") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("notes")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showNotes
                     text: root.notes[root.noteIndex].text
                     count: root.notes.length
@@ -1696,8 +1840,11 @@ PlasmoidItem {
                 Modules.ProgressModule {
                     objectName: "monthprogress"
                     hoverName: i18n("Month Progress")
-                    Layout.column: root.colOf("monthprogress")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("monthprogress") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("monthprogress")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showMonthProgress
                     kind: "month"
                     now: root.now
@@ -1706,8 +1853,11 @@ PlasmoidItem {
                 Modules.ProgressModule {
                     objectName: "dayprogress"
                     hoverName: i18n("Day Progress")
-                    Layout.column: root.colOf("dayprogress")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("dayprogress") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("dayprogress")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showDayProgress
                     kind: "day"
                     now: root.now
@@ -1716,8 +1866,11 @@ PlasmoidItem {
                 Modules.ProgressModule {
                     objectName: "yearprogress"
                     hoverName: i18n("Year Progress")
-                    Layout.column: root.colOf("yearprogress")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("yearprogress") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("yearprogress")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showYearProgress
                     kind: "year"
                     now: root.now
@@ -1726,8 +1879,11 @@ PlasmoidItem {
                 Modules.DateModule {
                     objectName: "date"
                     hoverName: i18n("Date")
-                    Layout.column: root.colOf("date")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("date") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("date")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showDate
                     kind: "long"
                     now: root.now
@@ -1736,8 +1892,11 @@ PlasmoidItem {
                 Modules.CalendarModule {
                     objectName: "calendar"
                     hoverName: i18n("Calendar")
-                    Layout.column: root.colOf("calendar")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("calendar") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("calendar")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showCalendar
                     now: root.now
                     source: root.cfg.calendarSource
@@ -1756,8 +1915,11 @@ PlasmoidItem {
                 Modules.DateModule {
                     objectName: "daynumber"
                     hoverName: i18n("Day Number")
-                    Layout.column: root.colOf("daynumber")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("daynumber") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("daynumber")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showDayNumber
                     kind: "number"
                     now: root.now
@@ -1766,8 +1928,11 @@ PlasmoidItem {
                 Modules.BatteryModule {
                     objectName: "battery"
                     hoverName: i18n("Battery")
-                    Layout.column: root.colOf("battery")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("battery") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("battery")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.hasBattery
                     percent: root.batteryPercent
                     charging: root.batteryCharging
@@ -1779,8 +1944,11 @@ PlasmoidItem {
                 Modules.ClockStylesModule {
                     objectName: "clockstyle"
                     hoverName: i18n("Clock")
-                    Layout.column: root.colOf("clockstyle")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("clockstyle") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("clockstyle")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showClockStyle
                     style: root.cfg.clockStyle
                     zones: root.cfg.worldZones.split(",").map(z => z.trim()).filter(z => z !== "")
@@ -1791,8 +1959,11 @@ PlasmoidItem {
                 Modules.ClockModule {
                     objectName: "clock"
                     hoverName: i18n("Clock")
-                    Layout.column: root.colOf("clock")
-                    Layout.fillHeight: true
+                    vertical: root.isVertical
+                    Layout.row: root.isVertical ? root.colOf("clock") : 0
+                    Layout.column: root.isVertical ? 0 : root.colOf("clock")
+                    Layout.fillWidth: root.isVertical
+                    Layout.fillHeight: !root.isVertical
                     visible: root.cfg.showClock
                     now: root.now
                     weatherSource: sharedWeather
@@ -1838,9 +2009,10 @@ PlasmoidItem {
                         const other = row.childAt(p.x, p.y);
                         if (!other || other === item || other.objectName === "")
                             return;
-                        const mid = other.x + other.width / 2;
-                        const forward = other.x > item.x;
-                        if (forward ? p.x <= mid : p.x >= mid)
+                        const mid = root.isVertical ? (other.y + other.height / 2) : (other.x + other.width / 2);
+                        const forward = root.isVertical ? (other.y > item.y) : (other.x > item.x);
+                        const pos = root.isVertical ? p.y : p.x;
+                        if (forward ? pos <= mid : pos >= mid)
                             return;
                         const list = root.dragOrder.slice();
                         list.splice(list.indexOf(item.objectName), 1);
@@ -1857,13 +2029,13 @@ PlasmoidItem {
 
             Rectangle {
                 required property int modelData
-                readonly property bool atEnd: modelData < 0
-                    ? scroller.contentX <= 1
-                    : scroller.contentX >= scroller.contentWidth - scroller.width - 1
+                readonly property bool atEnd: root.isVertical
+                    ? (modelData < 0 ? scroller.contentY <= 1 : scroller.contentY >= scroller.contentHeight - scroller.height - 1)
+                    : (modelData < 0 ? scroller.contentX <= 1 : scroller.contentX >= scroller.contentWidth - scroller.width - 1)
 
                 visible: dock.scrollable && !atEnd
-                anchors.verticalCenter: bar.verticalCenter
-                x: modelData < 0 ? bar.x + 2 : bar.x + bar.width - width - 2
+                x: root.isVertical ? (bar.x + (bar.width - width) / 2) : (modelData < 0 ? bar.x + 2 : bar.x + bar.width - width - 2)
+                y: root.isVertical ? (modelData < 0 ? bar.y + 2 : bar.y + bar.height - height - 2) : (bar.y + (bar.height - height) / 2)
                 width: Kirigami.Units.gridUnit * 1.3
                 height: width
                 radius: width / 2
@@ -1876,13 +2048,15 @@ PlasmoidItem {
                     anchors.centerIn: parent
                     width: parent.width * 0.6
                     height: width
-                    source: modelData < 0 ? "go-previous-symbolic" : "go-next-symbolic"
+                    source: root.isVertical
+                        ? (modelData < 0 ? "go-up-symbolic" : "go-down-symbolic")
+                        : (modelData < 0 ? "go-previous-symbolic" : "go-next-symbolic")
                     isMask: true
                     color: Kirigami.Theme.textColor
                 }
                 TapHandler {
                     id: tap
-                    onTapped: scroller.scrollBy(modelData * scroller.width * 0.6)
+                    onTapped: scroller.scrollBy(modelData * (root.isVertical ? scroller.height : scroller.width) * 0.6)
                 }
             }
         }

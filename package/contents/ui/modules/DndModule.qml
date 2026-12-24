@@ -11,9 +11,10 @@ Tile {
     property bool doNotDisturb: false
     property var service: null
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
 
-    implicitWidth: height
+    implicitWidth: vertical ? 0 : height
+    implicitHeight: vertical ? width : 0
 
     onClicked: if (service) service.setDoNotDisturb(!doNotDisturb)
 

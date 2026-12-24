@@ -14,23 +14,25 @@ Tile {
     property real total // bytes
 
     readonly property real gib: 1073741824
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real percent: total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0
     readonly property real freeGib: Math.max(0, (total - used) / gib)
     readonly property color barColor: percent >= 85 ? "#FF453A" : DockAccent.color
 
-    implicitWidth: Math.round(height * 2.9)
+    implicitWidth: vertical ? 0 : Math.round(height * 2.9)
+    implicitHeight: vertical ? (col.implicitHeight + padding * 2) : 0
 
     Column {
+        id: col
         anchors.fill: parent
         anchors.margins: root.padding
-        anchors.leftMargin: root.padding * 1.3
-        anchors.rightMargin: root.padding * 1.3
-        spacing: root.inner * 0.06
+        anchors.leftMargin: root.vertical ? root.padding : root.padding * 1.3
+        anchors.rightMargin: root.vertical ? root.padding : root.padding * 1.3
+        spacing: root.inner * (root.vertical ? 0.1 : 0.06)
 
         Item {
             width: parent.width
-            height: root.inner * 0.3
+            height: root.inner * (root.vertical ? 0.42 : 0.3)
 
             Kirigami.Icon {
                 id: drive
@@ -40,6 +42,7 @@ Tile {
                 color: root.barColor
             }
             PlasmaComponents.Label {
+                visible: !root.vertical
                 anchors.left: drive.right
                 anchors.leftMargin: root.inner * 0.08
                 anchors.verticalCenter: parent.verticalCenter
@@ -51,13 +54,14 @@ Tile {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: Math.round(root.percent) + "%"
-                font.pixelSize: Math.max(7, root.inner * 0.22)
+                font.pixelSize: Math.max(7, root.inner * (root.vertical ? 0.26 : 0.22))
                 font.weight: Font.DemiBold
                 font.features: { "tnum": 1 }
             }
         }
 
         Row {
+            visible: !root.vertical
             spacing: root.inner * 0.08
 
             PlasmaComponents.Label {
@@ -73,6 +77,17 @@ Tile {
                 opacity: 0.78
                 font.pixelSize: Math.max(7, root.inner * 0.2)
             }
+        }
+
+        PlasmaComponents.Label {
+            visible: root.vertical
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: Math.round(root.freeGib) + "G"
+            font.pixelSize: Math.max(9, root.inner * 0.3)
+            font.weight: Font.Bold
+            font.features: { "tnum": 1 }
         }
 
         Rectangle {

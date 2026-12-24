@@ -17,10 +17,11 @@ Tile {
     property bool muted: false
     property string device: ""
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property string sink: "@DEFAULT_AUDIO_SINK@"
 
-    implicitWidth: Math.round(height * 3.6)
+    implicitWidth: vertical ? 0 : Math.round(height * 3.6)
+    implicitHeight: vertical ? Math.round(width * 2.8) : 0
 
     ShellRunner {
         id: shell
@@ -36,7 +37,7 @@ Tile {
             if (m === null)
                 return;
             tile.muted = out.indexOf("[MUTED]") >= 0;
-            if (!slider.pressed)
+            if (!slider.pressed && !vSlider.pressed)
                 tile.percent = Math.round(parseFloat(m[1]) * 100);
         }
     }
@@ -56,10 +57,11 @@ Tile {
     Timer {
         id: apply
         interval: 80
-        onTriggered: shell.run("wpctl set-volume " + tile.sink + " " + Math.round(slider.value) + "%")
+        onTriggered: shell.run("wpctl set-volume " + tile.sink + " " + Math.round((tile.vertical ? vSlider.value : slider.value)) + "%")
     }
 
     ColumnLayout {
+        visible: !tile.vertical
         anchors.fill: parent
         anchors.margins: tile.padding
         anchors.leftMargin: tile.padding * 1.3
@@ -140,6 +142,82 @@ Tile {
                 border.width: 1
                 border.color: Qt.alpha("black", 0.15)
             }
+        }
+    }
+
+    ColumnLayout {
+        visible: tile.vertical
+        anchors.fill: parent
+        anchors.margins: tile.padding
+        spacing: Math.max(4, tile.inner * 0.12)
+
+        Kirigami.Icon {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: tile.inner * 0.42
+            Layout.preferredHeight: Layout.preferredWidth
+            source: tile.muted || tile.percent === 0 ? "audio-volume-muted-symbolic"
+                  : tile.percent < 50 ? "audio-volume-low-symbolic" : "audio-volume-high-symbolic"
+            isMask: true
+            color: Kirigami.Theme.textColor
+        }
+
+        QQC2.Slider {
+            id: vSlider
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: true
+            Layout.preferredWidth: tile.inner * 0.36
+            orientation: Qt.Vertical
+            from: 0
+            to: 100
+            stepSize: 1
+            value: tile.percent
+            onMoved: {
+                tile.percent = value;
+                tile.muted = false;
+                apply.restart();
+            }
+
+            background: Rectangle {
+                x: vSlider.leftPadding + vSlider.availableWidth / 2 - width / 2
+                y: vSlider.topPadding
+                width: vSlider.availableWidth
+                height: vSlider.availableHeight
+                radius: width / 2
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
+
+                Item {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: parent.height - (vSlider.handle.y - vSlider.topPadding + vSlider.handle.height / 2)
+                    clip: true
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: parent.height + parent.width
+                        radius: width / 2
+                        color: DockAccent.color
+                        opacity: tile.muted ? 0.4 : 1
+                    }
+                }
+            }
+            handle: Rectangle {
+                x: vSlider.leftPadding + vSlider.availableWidth / 2 - width / 2
+                y: vSlider.topPadding + vSlider.visualPosition * (vSlider.availableHeight - height)
+                width: vSlider.availableWidth + 2
+                height: width
+                radius: width / 2
+                color: "white"
+                border.width: 1
+                border.color: Qt.alpha("black", 0.15)
+            }
+        }
+
+        PlasmaComponents.Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: tile.muted ? i18n("Off") : Math.round(vSlider.value) + "%"
+            font.pixelSize: Math.max(7, tile.inner * 0.24)
+            font.features: { "tnum": 1 }
+            opacity: 0.78
         }
     }
 }

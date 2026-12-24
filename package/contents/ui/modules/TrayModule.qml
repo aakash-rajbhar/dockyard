@@ -19,11 +19,12 @@ Tile {
 
     property bool active: true
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property real iconSize: Math.round(inner * 0.5)
 
     // Passive items (effectiveStatus 0) are hidden, as in Plasma's tray.
-    implicitWidth: Math.max(Math.round(height * 1.2), row.implicitWidth + padding * 2)
+    implicitWidth: vertical ? 0 : Math.max(Math.round(height * 1.2), row.implicitWidth + padding * 2)
+    implicitHeight: vertical ? Math.max(Math.round(width * 1.2), row.implicitHeight + padding * 2) : 0
 
     ShellRunner {
         id: shell
@@ -185,10 +186,12 @@ Tile {
         id: trayModel
     }
 
-    Row {
+    Grid {
         id: row
         anchors.centerIn: parent
-        height: tile.inner
+        columns: tile.vertical ? 1 : 1000
+        width: tile.vertical ? tile.inner : undefined
+        height: tile.vertical ? undefined : tile.inner
         spacing: tile.inner * 0.12
 
         Repeater {
@@ -202,8 +205,8 @@ Tile {
                 readonly property string name: model.ToolTipTitle || model.Title || model.Id || ""
 
                 visible: shown
-                width: shown ? tile.iconSize + tile.inner * 0.1 : 0
-                height: tile.inner
+                width: tile.vertical ? tile.inner : (shown ? tile.iconSize + tile.inner * 0.1 : 0)
+                height: tile.vertical ? (shown ? tile.iconSize + tile.inner * 0.1 : 0) : tile.inner
 
                 Rectangle {
                     anchors.centerIn: parent

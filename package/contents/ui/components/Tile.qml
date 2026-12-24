@@ -12,7 +12,11 @@ Rectangle {
     id: tile
 
     readonly property bool darkTheme: Kirigami.Theme.textColor.hslLightness > 0.5
-    property real padding: Math.round(height * 0.14)
+    // True when hosted inside a vertical dock panel (left or right edge).
+    property bool vertical: false
+    // Panel thickness axis: width when vertical, height when horizontal.
+    readonly property real crossSize: vertical ? width : height
+    property real padding: Math.round(crossSize * 0.14)
 
     // Shown as a tooltip while hovered (and not being dragged).
     property string hoverName
@@ -44,7 +48,7 @@ Rectangle {
     property bool accentTint: DockAccent.tint
     readonly property color accent: DockAccent.color
 
-    radius: height * 0.24
+    radius: crossSize * 0.24
     color: Qt.alpha(Kirigami.Theme.textColor, hover.hovered ? 0.095 : 0.055)
     border.width: 1
     border.color: accentTint
@@ -90,7 +94,7 @@ Rectangle {
         visible: tile.darkTheme || tile.accentTint
         x: tile.radius
         y: 1
-        width: tile.width - tile.radius * 2
+        width: Math.max(0, tile.width - tile.radius * 2)
         height: 1
         color: tile.accentTint
             ? Qt.alpha(Qt.tint("white", Qt.alpha(tile.accent, 0.7)), tile.darkTheme ? 0.3 : 0.45)

@@ -12,7 +12,9 @@ import "../components/accent"
 //   bar     - slim strip: title and artist, prev / play / next, no art
 Item {
     id: media
-    property real padding: Math.round(height * 0.14)
+    property bool vertical: false
+    readonly property real crossSize: vertical ? width : height
+    property real padding: Math.round(crossSize * 0.14)
 
     property string variant: "compact"
     property var player
@@ -25,12 +27,14 @@ Item {
         id: control
     }
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property bool hasPlayer: !!player
 
-    implicitWidth: variant === "mini" ? height
+    implicitWidth: vertical ? 0 : (variant === "mini" ? height
                  : padding * 2 + (variant === "compact" ? inner + Kirigami.Units.gridUnit * 6 + inner * 0.9 + padding * 2
-                                                        : Kirigami.Units.gridUnit * 7 + inner * 2.6 + padding * 2)
+                                                        : Kirigami.Units.gridUnit * 7 + inner * 2.6 + padding * 2))
+    implicitHeight: vertical ? (variant === "mini" ? width
+                 : padding * 2 + (variant === "compact" ? inner + inner * 0.9 + padding : inner * 2.7 + padding * 1.6)) : 0
 
     component Art: Item {
         Kirigami.ShadowedImage {
@@ -108,17 +112,21 @@ Item {
         }
     }
 
-    RowLayout {
+    GridLayout {
         visible: media.variant === "compact"
         anchors.fill: parent
         anchors.margins: media.padding
-        spacing: media.padding
+        columns: media.vertical ? 1 : 3
+        columnSpacing: media.vertical ? 0 : media.padding
+        rowSpacing: media.vertical ? media.padding : 0
 
         Art {
             Layout.preferredWidth: media.inner
             Layout.preferredHeight: media.inner
+            Layout.alignment: Qt.AlignHCenter
         }
         PlasmaComponents.Label {
+            visible: !media.vertical
             Layout.fillWidth: true
             text: media.title
             elide: Text.ElideRight
@@ -128,6 +136,7 @@ Item {
         RoundButton {
             Layout.preferredWidth: media.inner * 0.9
             Layout.preferredHeight: media.inner * 0.9
+            Layout.alignment: Qt.AlignHCenter
             iconName: media.playIcon
             filled: true
             enabled: control.controllable(media.player)
@@ -135,14 +144,17 @@ Item {
         }
     }
 
-    RowLayout {
+    GridLayout {
         visible: media.variant === "bar"
         anchors.fill: parent
         anchors.margins: media.padding
-        anchors.leftMargin: media.padding * 1.4
-        spacing: media.padding * 0.8
+        anchors.leftMargin: media.vertical ? media.padding : media.padding * 1.4
+        columns: media.vertical ? 1 : 4
+        columnSpacing: media.vertical ? 0 : media.padding * 0.8
+        rowSpacing: media.vertical ? media.padding * 0.8 : 0
 
         ColumnLayout {
+            visible: !media.vertical
             Layout.fillWidth: true
             spacing: 0
             PlasmaComponents.Label {
@@ -164,6 +176,7 @@ Item {
         RoundButton {
             Layout.preferredWidth: media.inner * 0.7
             Layout.preferredHeight: media.inner * 0.7
+            Layout.alignment: Qt.AlignHCenter
             iconName: "media-skip-backward"
             enabled: control.controllable(media.player)
             onClicked: control.send(media.player, "Previous")
@@ -171,6 +184,7 @@ Item {
         RoundButton {
             Layout.preferredWidth: media.inner * 0.9
             Layout.preferredHeight: media.inner * 0.9
+            Layout.alignment: Qt.AlignHCenter
             iconName: media.playIcon
             filled: true
             enabled: control.controllable(media.player)
@@ -179,6 +193,7 @@ Item {
         RoundButton {
             Layout.preferredWidth: media.inner * 0.7
             Layout.preferredHeight: media.inner * 0.7
+            Layout.alignment: Qt.AlignHCenter
             iconName: "media-skip-forward"
             enabled: control.controllable(media.player)
             onClicked: control.send(media.player, "Next")

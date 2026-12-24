@@ -18,13 +18,15 @@ Tile {
     readonly property string timeFormat: Qt.locale().timeFormat(Locale.ShortFormat).replace(/'[^']*'/g, "")
     readonly property bool twelveHour: /[aA]/.test(timeFormat)
     readonly property var weather: weatherSource ? weatherSource.current : null
+    readonly property real base: crossSize
     readonly property real band: height * 0.5
 
     // Fixed colors (docs/STYLE.md): no accent glass.
     accentTint: false
     color: "#000000"
     border.color: Qt.alpha("white", 0.14)
-    implicitWidth: Math.round(height * 1.12)
+    implicitWidth: vertical ? 0 : Math.round(height * 1.12)
+    implicitHeight: vertical ? Math.round(width * 1.12) : 0
 
     // Red band; the second rectangle squares off its lower corners.
     Rectangle {
@@ -44,13 +46,13 @@ Tile {
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
         y: (clock.band - height) / 2
-        spacing: clock.height * 0.03
+        spacing: clock.base * 0.03
 
         PlasmaComponents.Label {
             id: timeText
             text: Qt.formatTime(clock.now, clock.twelveHour ? "h:mm" : "HH:mm")
             color: "white"
-            font.pixelSize: Math.max(10, clock.height * 0.3)
+            font.pixelSize: Math.max(10, clock.base * 0.3)
             font.weight: Font.Bold
             font.features: { "tnum": 1 }
         }
@@ -59,7 +61,7 @@ Tile {
             anchors.baseline: timeText.baseline
             text: Qt.formatTime(clock.now, "AP")
             color: "white"
-            font.pixelSize: Math.max(6, clock.height * 0.15)
+            font.pixelSize: Math.max(6, clock.base * 0.15)
             font.weight: Font.DemiBold
         }
     }
@@ -72,13 +74,13 @@ Tile {
             text: Qt.locale().dayName(clock.now.getDay(), Locale.ShortFormat)
             color: "white"
             opacity: 0.8
-            font.pixelSize: Math.max(7, clock.height * 0.17)
+            font.pixelSize: Math.max(7, clock.base * 0.17)
             font.weight: Font.DemiBold
         }
         PlasmaComponents.Label {
             text: clock.now.getDate()
             color: "white"
-            font.pixelSize: Math.max(9, clock.height * 0.26)
+            font.pixelSize: Math.max(9, clock.base * 0.26)
             font.weight: Font.Bold
             font.features: { "tnum": 1 }
         }
@@ -86,7 +88,7 @@ Tile {
 
     Rectangle {
         visible: clock.weather !== null
-        width: clock.height * 0.36
+        width: clock.base * 0.36
         height: width
         radius: width / 2
         x: clock.width - width - clock.padding * 0.9

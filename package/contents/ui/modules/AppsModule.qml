@@ -18,6 +18,9 @@ Item {
     id: apps
 
     property var tasks: null
+    // True when hosted inside a vertical dock panel (left or right edge).
+    property bool vertical: false
+    readonly property real crossSize: vertical ? width : height
     // Icons near the pointer grow, largest under it.
     property bool magnify: false
     // Hovering a window preview fades every other window out (KWin's highlight effect).
@@ -54,8 +57,6 @@ Item {
 
     // Emitted when an icon was dragged to a new place, after the model has moved.
     signal moved()
-    // Sideways swipe over the tiles: the dock scrolls, the wheel handler below would swallow it.
-    signal sideScroll(real dx)
     // Emitted after a pin or unpin; `id` is the launcher entry that changed.
     signal pinChanged(string id, bool pinned)
 
@@ -81,8 +82,8 @@ Item {
         return pinned;
     }
 
-    // Pointer x over the icon row, for the magnify effect; NaN when away.
-    property real pointerX: NaN
+    // Pointer position along the icon strip, for the magnify effect; NaN when away.
+    property real pointerPos: NaN
     function launcherIdFor(url) {
         // The launcherList entry that matches this app, or "" when it is not pinned.
         const pos = tasks.launcherPosition(url);
@@ -117,46 +118,6 @@ Item {
             }
         }
         tasks.requestActivate(tasks.makeModelIndex(index, next));
-    }
-
-    // Mouse wheel over the icons: activate the next or previous running app.
-    property real wheelAccum: 0
-    function cycleTasks(step) {
-        const running = [];
-        let current = -1;
-        for (let i = 0; i < tasks.count; ++i) {
-            const idx = tasks.makeModelIndex(i);
-            if (tasks.data(idx, TaskManager.AbstractTasksModel.IsLauncher))
-                continue;
-            let active = tasks.data(idx, TaskManager.AbstractTasksModel.IsActive);
-            const children = tasks.rowCount(idx);
-            for (let c = 0; !active && c < children; ++c)
-                active = tasks.data(tasks.makeModelIndex(i, c), TaskManager.AbstractTasksModel.IsActive);
-            if (active)
-                current = running.length;
-            running.push(i);
-        }
-        if (running.length === 0)
-            return;
-        const n = running.length;
-        const target = current < 0 ? (step > 0 ? 0 : n - 1) : (current + step + n) % n;
-        tasks.requestActivate(tasks.makeModelIndex(running[target]));
-    }
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: event => {
-            // Sideways swipes (trackpad) belong to the dock's own scrolling; only vertical wheel cycles apps.
-            if (Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y) || (event.angleDelta.y === 0 && event.pixelDelta.x !== 0)) {
-                const dx = event.pixelDelta.x !== 0 ? event.pixelDelta.x : event.angleDelta.x;
-                apps.sideScroll(event.pixelDelta.x !== 0 ? dx * 4 : dx);
-                return;
-            }
-            apps.wheelAccum += event.angleDelta.y;
-            while (Math.abs(apps.wheelAccum) >= 120) {
-                apps.cycleTasks(apps.wheelAccum > 0 ? -1 : 1);
-                apps.wheelAccum -= apps.wheelAccum > 0 ? 120 : -120;
-            }
-        }
     }
 
     // .desktop actions (jump list) and recent files of the app under the right-click menu.
@@ -736,14 +697,16 @@ Item {
 
     SlideOnMove {}
 
-    readonly property real iconSize: Math.round(height * 0.8)
+    readonly property real iconSize: Math.round(crossSize * 0.8)
 
-    implicitWidth: row.implicitWidth
+    implicitWidth: vertical ? 0 : row.implicitWidth
+    implicitHeight: vertical ? row.implicitHeight : 0
 
     HoverHandler {
         enabled: apps.magnify
-        onPointChanged: apps.pointerX = hovered && !apps.dragging ? point.position.x - row.x : NaN
-        onHoveredChanged: if (!hovered) apps.pointerX = NaN
+        onPointChanged: apps.pointerPos = hovered && !apps.dragging
+            ? (apps.vertical ? point.position.y - row.y : point.position.x - row.x) : NaN
+        onHoveredChanged: if (!hovered) apps.pointerPos = NaN
     }
 
     // Drops between icons, or on an empty row: pin dropped .desktop files.
@@ -756,23 +719,25 @@ Item {
         }
     }
 
-    Row {
+    Grid {
         id: row
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: apps.vertical ? undefined : parent.verticalCenter
+        anchors.horizontalCenter: apps.vertical ? parent.horizontalCenter : undefined
+        columns: apps.vertical ? 1 : 1000
         spacing: Kirigami.Units.smallSpacing
 
         Repeater {
             model: apps.tasks
 
-            // Invisible delegates are skipped by Row, so Row is used instead of RowLayout.
+            // Invisible delegates are skipped by Grid, just like Row/Column.
             Item {
                 id: app
 
                 required property int index
                 required property var model
 
-                width: apps.iconSize
-                height: apps.height
+                width: apps.crossSize
+                height: apps.crossSize
 
                 // Collapsed: pinned apps that are not running fade out and leave the row,
                 // so the others glide together (SlideOnMove).
@@ -789,11 +754,12 @@ Item {
                 }
 
                 // 1 far from the pointer, up to 1.25 right under it. It grows from the centre,
-                // which keeps it inside the dock height.
+                // which keeps it inside the dock thickness.
                 readonly property real zoom: {
-                    if (!apps.magnify || isNaN(apps.pointerX))
+                    if (!apps.magnify || isNaN(apps.pointerPos))
                         return 1;
-                    const d = Math.abs(apps.pointerX - (x + width / 2)) / (apps.iconSize * 1.6);
+                    const center = apps.vertical ? (y + height / 2) : (x + width / 2);
+                    const d = Math.abs(apps.pointerPos - center) / (apps.iconSize * 1.6);
                     return 1 + 0.25 * Math.max(0, 1 - d * d);
                 }
 
@@ -821,6 +787,7 @@ Item {
                     anchors.centerIn: parent
                     width: apps.iconSize
                     height: apps.iconSize
+                    roundToIconSize: false
                     source: apps.iconReload ? "" : app.model.decoration
                     scale: (reorder.active ? 1.12 : tap.pressed ? 0.94 : 1) * app.zoom
                     opacity: reorder.active ? 0.8 : 1
@@ -835,8 +802,14 @@ Item {
                     height: 4
                     radius: 2
                     color: DockAccent.color
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: Math.round(parent.height - (parent.height - apps.iconSize) / 4 - 2)
+                    anchors.horizontalCenter: apps.vertical ? undefined : parent.horizontalCenter
+                    anchors.verticalCenter: apps.vertical ? parent.verticalCenter : undefined
+                    x: apps.vertical
+                        ? (Plasmoid.location === PlasmaCore.Types.RightEdge
+                            ? Math.round(parent.width - (parent.width - apps.iconSize) / 4 - 2)
+                            : Math.round((parent.width - apps.iconSize) / 4 - 2))
+                        : 0
+                    y: apps.vertical ? 0 : Math.round(parent.height - (parent.height - apps.iconSize) / 4 - 2)
                     visible: !app.model.IsLauncher
                 }
 
@@ -876,9 +849,10 @@ Item {
                         const other = row.childAt(p.x, p.y);
                         if (!other || other === app || other.index === undefined)
                             return;
-                        const mid = other.x + other.width / 2;
-                        const forward = other.x > app.x;
-                        if (forward ? p.x <= mid : p.x >= mid)
+                        const mid = apps.vertical ? (other.y + other.height / 2) : (other.x + other.width / 2);
+                        const forward = apps.vertical ? (other.y > app.y) : (other.x > app.x);
+                        const pos = apps.vertical ? p.y : p.x;
+                        if (forward ? pos <= mid : pos >= mid)
                             return;
                         apps.tasks.move(app.index, other.index);
                     }
@@ -933,8 +907,8 @@ Item {
         QQC2.AbstractButton {
             id: chevron
             visible: apps.canCollapse
-            width: Math.round(apps.iconSize * 0.55)
-            height: apps.height
+            width: apps.vertical ? apps.width : Math.round(apps.iconSize * 0.55)
+            height: apps.vertical ? Math.round(apps.iconSize * 0.55) : apps.height
             hoverEnabled: true
             onClicked: apps.collapseToggled(!apps.collapsed)
             QQC2.ToolTip.text: apps.collapsed ? i18n("Show all apps") : i18n("Hide apps that are not running")
@@ -943,9 +917,9 @@ Item {
 
             background: Rectangle {
                 anchors.centerIn: parent
-                width: parent.width
-                height: apps.iconSize
-                radius: width * 0.4
+                width: apps.vertical ? apps.iconSize : parent.width
+                height: apps.vertical ? parent.height : apps.iconSize
+                radius: (apps.vertical ? height : width) * 0.4
                 color: Qt.alpha(Kirigami.Theme.textColor, chevron.hovered ? 0.1 : 0)
                 Behavior on color { ColorAnimation { duration: 120 } }
             }
@@ -954,12 +928,13 @@ Item {
                     anchors.centerIn: parent
                     width: Math.round(apps.iconSize * 0.4)
                     height: width
+                    roundToIconSize: false
                     source: Qt.resolvedUrl("../../icons/chevron-right.svg")
                     isMask: true
                     color: Kirigami.Theme.textColor
                     opacity: chevron.hovered ? 0.9 : 0.55
-                    // Points right to expand, left to collapse.
-                    rotation: apps.collapsed ? 0 : 180
+                    // Horizontal: right to expand, left to collapse. Vertical: down to expand, up to collapse.
+                    rotation: apps.vertical ? (apps.collapsed ? 90 : -90) : (apps.collapsed ? 0 : 180)
                     Behavior on rotation {
                         NumberAnimation {
                             duration: Motion.ms(Motion.elasticMs, Kirigami.Units.longDuration)

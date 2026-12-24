@@ -21,7 +21,7 @@ Tile {
 
     property date now: new Date()
 
-    readonly property real inner: height - padding * 2
+    readonly property real inner: crossSize - padding * 2
     readonly property bool sweep: style === "classic" || style === "classicdark" || style === "minimal"
     readonly property var weather: weatherSource ? weatherSource.current : null
 
@@ -34,10 +34,13 @@ Tile {
     readonly property color sunColor: "#FFD60A"
     readonly property color moonColor: "#A9A6F5"
 
-    // Square for the round faces; otherwise the style's own width plus padding.
+    // Square for the round faces; otherwise the style's own size plus padding.
     readonly property real hPad: padding * 1.4
-    implicitWidth: sweep ? height
-                         : Math.ceil((loader.item ? loader.item.implicitWidth : height) + hPad * 2)
+    implicitWidth: vertical ? 0
+        : (sweep ? height : Math.ceil((loader.item ? loader.item.implicitWidth : height) + hPad * 2))
+    implicitHeight: vertical
+        ? (sweep ? width : Math.ceil((loader.item ? loader.item.implicitHeight : width) + padding * 2))
+        : 0
 
     Timer {
         interval: tile.sweep ? 100 : 1000
@@ -175,9 +178,9 @@ Tile {
     Loader {
         id: loader
         anchors.fill: parent
-        anchors.leftMargin: tile.sweep ? Math.round(tile.padding * 0.6) : tile.hPad
+        anchors.leftMargin: tile.sweep ? Math.round(tile.padding * 0.6) : (tile.vertical ? tile.padding : tile.hPad)
         anchors.rightMargin: anchors.leftMargin
-        // Round faces get a slimmer margin so they read at dock height.
+        // Round faces get a slimmer margin so they read at dock thickness.
         anchors.topMargin: tile.sweep ? Math.round(tile.padding * 0.6) : tile.padding
         anchors.bottomMargin: anchors.topMargin
         sourceComponent: ({
@@ -193,8 +196,10 @@ Tile {
         id: digitalComp
         Item {
             implicitWidth: col.implicitWidth
+            implicitHeight: tile.vertical ? vCol.implicitHeight : col.implicitHeight
             Column {
                 id: col
+                visible: !tile.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: -tile.inner * 0.04
                 Row {
@@ -227,6 +232,39 @@ Tile {
                     opacity: 0.78
                 }
             }
+            Column {
+                id: vCol
+                visible: tile.vertical
+                anchors.centerIn: parent
+                spacing: -tile.inner * 0.06
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.54
+                    text: tile.hourText(tile.now)
+                    font.weight: Font.Bold
+                }
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.54
+                    text: tile.minuteText(tile.now)
+                    font.weight: Font.Bold
+                }
+                Txt {
+                    visible: tile.twelveHour
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.22
+                    text: tile.ampm(tile.now)
+                    font.weight: Font.DemiBold
+                    opacity: 0.78
+                }
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    topPadding: tile.inner * 0.08
+                    size: 0.2
+                    text: tile.now.getDate() + " " + Qt.locale().monthName(tile.now.getMonth(), Locale.ShortFormat)
+                    opacity: 0.78
+                }
+            }
         }
     }
 
@@ -234,25 +272,54 @@ Tile {
     Component {
         id: flipComp
         Item {
+            id: flipRoot
             readonly property string hh: tile.twelveHour
                 ? String(tile.now.getHours() % 12 === 0 ? 12 : tile.now.getHours() % 12).padStart(2, "0")
                 : String(tile.now.getHours()).padStart(2, "0")
             readonly property string mm: tile.minuteText(tile.now)
             implicitWidth: flipRow.implicitWidth
+            implicitHeight: tile.vertical ? flipCol.implicitHeight : flipRow.implicitHeight
             Row {
                 id: flipRow
+                visible: !tile.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: tile.inner * 0.08
-                FlipDigit { height: tile.inner; digit: parent.parent.hh[0] }
-                FlipDigit { height: tile.inner; digit: parent.parent.hh[1] }
+                FlipDigit { height: tile.inner; digit: flipRoot.hh[0] }
+                FlipDigit { height: tile.inner; digit: flipRoot.hh[1] }
                 Item { width: tile.inner * 0.12; height: 1 }
-                FlipDigit { height: tile.inner; digit: parent.parent.mm[0] }
-                FlipDigit { height: tile.inner; digit: parent.parent.mm[1] }
+                FlipDigit { height: tile.inner; digit: flipRoot.mm[0] }
+                FlipDigit { height: tile.inner; digit: flipRoot.mm[1] }
                 Txt {
                     visible: tile.twelveHour
                     anchors.bottom: parent.bottom
                     leftPadding: tile.inner * 0.04
                     size: 0.26
+                    text: tile.ampm(tile.now)
+                    font.weight: Font.Bold
+                    opacity: 0.78
+                }
+            }
+            Column {
+                id: flipCol
+                visible: tile.vertical
+                anchors.centerIn: parent
+                spacing: tile.inner * 0.1
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: tile.inner * 0.08
+                    FlipDigit { height: tile.inner * 0.56; digit: flipRoot.hh[0] }
+                    FlipDigit { height: tile.inner * 0.56; digit: flipRoot.hh[1] }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: tile.inner * 0.08
+                    FlipDigit { height: tile.inner * 0.56; digit: flipRoot.mm[0] }
+                    FlipDigit { height: tile.inner * 0.56; digit: flipRoot.mm[1] }
+                }
+                Txt {
+                    visible: tile.twelveHour
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.22
                     text: tile.ampm(tile.now)
                     font.weight: Font.Bold
                     opacity: 0.78
@@ -266,10 +333,13 @@ Tile {
         id: worldAnalogComp
         Item {
             implicitWidth: waRow.implicitWidth
-            Row {
+            implicitHeight: waRow.implicitHeight
+            Grid {
                 id: waRow
                 anchors.centerIn: parent
-                spacing: tile.inner * 0.4
+                columns: tile.vertical ? 1 : 3
+                columnSpacing: tile.vertical ? 0 : tile.inner * 0.4
+                rowSpacing: tile.vertical ? tile.inner * 0.22 : 0
                 Repeater {
                     model: tile.zones.slice(0, 3)
                     Column {
@@ -340,20 +410,29 @@ Tile {
         id: weekComp
         Item {
             implicitWidth: weekRow.implicitWidth
-            Row {
+            implicitHeight: weekRow.implicitHeight
+            Grid {
                 id: weekRow
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: tile.inner * 0.3
+                anchors.centerIn: parent
+                columns: tile.vertical ? 1 : 2
+                columnSpacing: tile.vertical ? 0 : tile.inner * 0.3
+                rowSpacing: tile.vertical ? tile.inner * 0.14 : 0
+                verticalItemAlignment: Grid.AlignVCenter
+                horizontalItemAlignment: Grid.AlignHCenter
                 Column {
-                    anchors.verticalCenter: parent.verticalCenter
                     Txt {
-                        size: 0.36
-                        text: Qt.locale().monthName(tile.now.getMonth(), Locale.LongFormat)
+                        anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
+                        size: tile.vertical ? 0.28 : 0.36
+                        text: Qt.locale().monthName(tile.now.getMonth(), tile.vertical ? Locale.ShortFormat : Locale.LongFormat)
                         font.weight: Font.Bold
                     }
-                    WeatherBit { size: 0.3 }
+                    WeatherBit {
+                        anchors.horizontalCenter: tile.vertical ? parent.horizontalCenter : undefined
+                        size: 0.26
+                    }
                 }
-                Row {
+                Grid {
+                    columns: tile.vertical ? 1 : 7
                     spacing: tile.inner * 0.06
                     Repeater {
                         model: 7
@@ -362,22 +441,22 @@ Tile {
                             required property int index
                             readonly property date day: new Date(tile.now.getFullYear(), tile.now.getMonth(), tile.now.getDate() + index)
                             width: Math.round(tile.inner * 0.95)
-                            height: tile.inner
-                            radius: height * 0.24
+                            height: tile.vertical ? Math.round(tile.inner * 0.72) : tile.inner
+                            radius: (tile.vertical ? height : height) * 0.24
                             color: index === 0 ? tile.blue : "transparent"
                             Column {
                                 anchors.centerIn: parent
                                 spacing: -tile.inner * 0.04
                                 Txt {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    size: 0.3
+                                    size: tile.vertical ? 0.22 : 0.3
                                     text: Qt.locale().dayName(cell.day.getDay(), Locale.ShortFormat)
                                     color: cell.index === 0 ? "white" : Kirigami.Theme.textColor
                                     opacity: cell.index === 0 ? 0.95 : 0.55
                                 }
                                 Txt {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    size: 0.44
+                                    size: tile.vertical ? 0.34 : 0.44
                                     text: cell.day.getDate()
                                     color: cell.index === 0 ? "white" : Kirigami.Theme.textColor
                                     font.weight: Font.Bold
@@ -394,53 +473,91 @@ Tile {
     Component {
         id: worldListComp
         Item {
+            id: wlRoot
             readonly property var infos: tile.zones.slice(0, 3).map(z => tile.zoneInfo(z))
             readonly property real rowSize: Math.min(0.34, 0.92 / Math.max(1, infos.length))
             implicitWidth: grid.implicitWidth
+            implicitHeight: tile.vertical ? vList.implicitHeight : grid.implicitHeight
             GridLayout {
                 id: grid
+                visible: !tile.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 flow: GridLayout.TopToBottom
-                rows: Math.max(1, parent.infos.length)
+                rows: Math.max(1, wlRoot.infos.length)
                 rowSpacing: 0
                 columnSpacing: tile.inner * 0.16
                 Repeater {
-                    model: grid.parent.infos
+                    model: wlRoot.infos
                     DayDot {
                         required property var modelData
                         daytime: modelData.daytime
-                        Layout.preferredWidth: Math.round(tile.inner * grid.parent.rowSize * 0.75)
+                        Layout.preferredWidth: Math.round(tile.inner * wlRoot.rowSize * 0.75)
                         Layout.preferredHeight: Layout.preferredWidth
                     }
                 }
                 Repeater {
-                    model: grid.parent.infos
+                    model: wlRoot.infos
                     Txt {
                         required property var modelData
-                        size: grid.parent.rowSize
+                        size: wlRoot.rowSize
                         text: modelData.name
                         font.weight: Font.DemiBold
                         Layout.rightMargin: tile.inner * 0.2
                     }
                 }
                 Repeater {
-                    model: grid.parent.infos
+                    model: wlRoot.infos
                     Txt {
                         required property var modelData
                         Layout.alignment: Qt.AlignRight
-                        size: grid.parent.rowSize
+                        size: wlRoot.rowSize
                         text: modelData.known ? tile.diffText(modelData.diff) : ""
                         opacity: 0.78
                     }
                 }
                 Repeater {
-                    model: grid.parent.infos
+                    model: wlRoot.infos
                     Txt {
                         required property var modelData
                         Layout.alignment: Qt.AlignRight
-                        size: grid.parent.rowSize
+                        size: wlRoot.rowSize
                         text: tile.zoneTime(modelData) + (tile.twelveHour && modelData.known ? " " + tile.ampm(modelData.d, true) : "")
                         font.weight: Font.Bold
+                    }
+                }
+            }
+            Column {
+                id: vList
+                visible: tile.vertical
+                anchors.centerIn: parent
+                spacing: tile.inner * 0.16
+                Repeater {
+                    model: wlRoot.infos
+                    Column {
+                        required property var modelData
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 1
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 3
+                            DayDot {
+                                anchors.verticalCenter: parent.verticalCenter
+                                daytime: modelData.daytime
+                                width: Math.round(tile.inner * 0.2)
+                                height: width
+                            }
+                            Txt {
+                                size: 0.22
+                                text: modelData.code
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Txt {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            size: 0.3
+                            text: tile.zoneTime(modelData)
+                            font.weight: Font.Bold
+                        }
                     }
                 }
             }
@@ -451,50 +568,87 @@ Tile {
     Component {
         id: worldTimeComp
         Item {
+            id: wtRoot
             readonly property var info: tile.zoneInfo(tile.zones.length > 0 ? tile.zones[0] : "UTC")
             implicitWidth: wtLeft.implicitWidth + tile.inner * 0.9 + wtRight.implicitWidth
+            implicitHeight: tile.vertical ? vWt.implicitHeight : Math.max(wtLeft.implicitHeight, wtRight.implicitHeight)
             Column {
                 id: wtLeft
+                visible: !tile.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: tile.inner * 0.02
                 Row {
                     spacing: tile.inner * 0.12
                     DayDot {
                         anchors.verticalCenter: parent.verticalCenter
-                        daytime: wtLeft.parent.info.daytime
+                        daytime: wtRoot.info.daytime
                         width: Math.round(tile.inner * 0.28)
                         height: width
                     }
                     Txt {
                         size: 0.38
-                        text: wtLeft.parent.info.name
+                        text: wtRoot.info.name
                         font.weight: Font.Bold
                     }
                 }
                 Txt {
                     size: 0.28
-                    text: tile.dayWord(wtLeft.parent.info.day)
-                          + (wtLeft.parent.info.known ? ", " + tile.diffText(wtLeft.parent.info.diff) : "")
+                    text: tile.dayWord(wtRoot.info.day)
+                          + (wtRoot.info.known ? ", " + tile.diffText(wtRoot.info.diff) : "")
                     opacity: 0.78
                 }
             }
             Row {
                 id: wtRight
+                visible: !tile.vertical
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 Txt {
                     id: wtBig
                     size: 0.66
-                    text: tile.zoneTime(wtRight.parent.info)
+                    text: tile.zoneTime(wtRoot.info)
                     font.weight: Font.Bold
                 }
                 Txt {
-                    visible: tile.twelveHour && wtRight.parent.info.known
+                    visible: tile.twelveHour && wtRoot.info.known
                     anchors.baseline: wtBig.baseline
                     leftPadding: tile.inner * 0.06
                     size: 0.28
-                    text: tile.ampm(wtRight.parent.info.d, true)
+                    text: tile.ampm(wtRoot.info.d, true)
                     font.weight: Font.Bold
+                }
+            }
+            Column {
+                id: vWt
+                visible: tile.vertical
+                anchors.centerIn: parent
+                spacing: tile.inner * 0.06
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 4
+                    DayDot {
+                        anchors.verticalCenter: parent.verticalCenter
+                        daytime: wtRoot.info.daytime
+                        width: Math.round(tile.inner * 0.22)
+                        height: width
+                    }
+                    Txt {
+                        size: 0.24
+                        text: wtRoot.info.code
+                        font.weight: Font.Bold
+                    }
+                }
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.34
+                    text: tile.zoneTime(wtRoot.info)
+                    font.weight: Font.Bold
+                }
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.2
+                    text: wtRoot.info.known ? tile.diffText(wtRoot.info.diff) : ""
+                    opacity: 0.78
                 }
             }
         }
@@ -505,8 +659,10 @@ Tile {
         id: todayComp
         Item {
             implicitWidth: tdLeft.implicitWidth + tdRight.implicitWidth + tile.inner * 1.0
+            implicitHeight: tile.vertical ? vToday.implicitHeight : Math.max(tdLeft.implicitHeight, tdRight.implicitHeight)
             Column {
                 id: tdLeft
+                visible: !tile.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 Txt {
                     size: 0.28
@@ -522,6 +678,7 @@ Tile {
                 }
             }
             Rectangle {
+                visible: !tile.vertical
                 x: tdLeft.implicitWidth + (parent.width - tdLeft.implicitWidth - tdRight.implicitWidth) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: 1
@@ -530,6 +687,7 @@ Tile {
             }
             Column {
                 id: tdRight
+                visible: !tile.vertical
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 Row {
@@ -555,6 +713,42 @@ Tile {
                     opacity: 0.8
                 }
             }
+            Column {
+                id: vToday
+                visible: tile.vertical
+                anchors.centerIn: parent
+                spacing: tile.inner * 0.08
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.22
+                    text: Qt.locale().dayName(tile.now.getDay(), Locale.ShortFormat).toUpperCase()
+                    color: tile.red
+                    font.weight: Font.DemiBold
+                }
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.36
+                    text: tile.now.getDate()
+                    font.weight: Font.Bold
+                }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: tile.inner * 0.7
+                    height: 1
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
+                }
+                Txt {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.3
+                    text: tile.hourText(tile.now) + ":" + tile.minuteText(tile.now)
+                    font.weight: Font.Bold
+                }
+                WeatherBit {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: 0.22
+                    opacity: 0.8
+                }
+            }
         }
     }
 
@@ -562,11 +756,14 @@ Tile {
     Component {
         id: segmentComp
         Item {
+            id: segRoot
             readonly property string digits: (tile.twelveHour
                 ? String(tile.now.getHours() % 12 === 0 ? 12 : tile.now.getHours() % 12).padStart(2, "0")
                 : String(tile.now.getHours()).padStart(2, "0")) + tile.minuteText(tile.now)
             implicitWidth: Math.max(segHead.implicitWidth, segRow.implicitWidth)
+            implicitHeight: tile.vertical ? vSeg.implicitHeight : Math.max(segHead.implicitHeight, segRow.implicitHeight)
             Column {
+                visible: !tile.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: tile.inner * 0.08
                 Row {
@@ -604,11 +801,46 @@ Tile {
                         SevenSegment {
                             required property int index
                             height: Math.round(tile.inner * 0.6)
-                            digit: Number(segRow.parent.parent.digits[index])
+                            digit: Number(segRoot.digits[index])
                             onColor: Kirigami.Theme.textColor
                             offColor: Qt.alpha(Kirigami.Theme.textColor, 0.12)
                         }
                     }
+                }
+            }
+            Column {
+                id: vSeg
+                visible: tile.vertical
+                anchors.centerIn: parent
+                spacing: tile.inner * 0.1
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: vPillText.implicitWidth + tile.inner * 0.18
+                    height: vPillText.implicitHeight * 0.95
+                    radius: height / 2
+                    color: "transparent"
+                    border.width: 1
+                    border.color: tile.red
+                    Txt {
+                        id: vPillText
+                        anchors.centerIn: parent
+                        size: 0.18
+                        text: Qt.locale().dayName(tile.now.getDay(), Locale.ShortFormat).toUpperCase()
+                        color: tile.red
+                        font.weight: Font.DemiBold
+                    }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: tile.inner * 0.1
+                    SevenSegment { height: Math.round(tile.inner * 0.5); digit: Number(segRoot.digits[0]); onColor: Kirigami.Theme.textColor; offColor: Qt.alpha(Kirigami.Theme.textColor, 0.12) }
+                    SevenSegment { height: Math.round(tile.inner * 0.5); digit: Number(segRoot.digits[1]); onColor: Kirigami.Theme.textColor; offColor: Qt.alpha(Kirigami.Theme.textColor, 0.12) }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: tile.inner * 0.1
+                    SevenSegment { height: Math.round(tile.inner * 0.5); digit: Number(segRoot.digits[2]); onColor: Kirigami.Theme.textColor; offColor: Qt.alpha(Kirigami.Theme.textColor, 0.12) }
+                    SevenSegment { height: Math.round(tile.inner * 0.5); digit: Number(segRoot.digits[3]); onColor: Kirigami.Theme.textColor; offColor: Qt.alpha(Kirigami.Theme.textColor, 0.12) }
                 }
             }
         }
